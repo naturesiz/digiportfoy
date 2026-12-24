@@ -62,8 +62,10 @@ export const loanSchema = z.object({
   principal: money.gt(0), monthlyRate: num.min(0).max(1), months,
   /** Çekildiği gündeki USD/TL; null ise o ayın TCMB ortalaması. */
   usdTry: num.gt(0).nullable(),
+  /** Vadesinden önce kapatıldığı ay; o ayın taksiti ve kalan borç birlikte ödenmiştir. */
+  closed: monthKey.nullable().optional(),
   updatedAt: num,
-})
+}).refine(l => !l.closed || l.closed > l.month, 'Kapatıldığı ay, çekildiği aydan sonra olmalı')
 
 export const EXPENSE_KINDS = ['spend', 'payment', 'planned'] as const
 const short = z.string().max(300)

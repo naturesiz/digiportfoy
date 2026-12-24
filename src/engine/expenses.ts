@@ -84,7 +84,7 @@ export function readExpenseJson(text: string, now: number): ExpensePlan {
     const part = x.installment as { current?: number | null; total?: number | null } | null | undefined
     return [{ period, row: {
       date: date.slice(0, 10), text, amount, category: pick(x.category), card: cardName(pick(x.cardNumberMasked)), holder: pick(x.cardHolder),
-      installment: part?.total ? `${part.current ?? '?'}/${part.total}` : null,
+      installment: part?.total && part.current ? `${part.current}/${part.total}` : null,
       kind: x.status === 'planned' ? 'planned' as const : isPayment(text, amount) ? 'payment' as const : 'spend' as const,
     } }]
   })

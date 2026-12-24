@@ -68,3 +68,14 @@ export const readAs = (value: string) => {
   const n = parseInput(value)
   return value.trim() === '' ? undefined : n === null ? 'Sayı okunamadı' : `Okunan: ${plain(n)}`
 }
+
+/** Tablodan yapıştırılan "kod  fiyat" satırları. Koddan sonraki son sayı fiyattır; okunamayan satır atlanır. */
+export function readPriceList(text: string): Map<string, number> {
+  const rows = text.split(/\r?\n/).map(line => (line.includes('\t') ? line.split('\t') : line.split(line.includes(';') ? ';' : /\s+/)).map(c => c.trim()).filter(Boolean)).filter(r => r.length > 1)
+  const numeric = (c: string) => /\d/.test(c) && /^[-−\d.,\s$€£₺]+$/.test(c)
+  const format = inferFormat(rows.flatMap(r => r.slice(1).filter(numeric)))
+  return new Map(rows.flatMap(r => {
+    const cell = r.slice(1).findLast(numeric), value = cell === undefined ? null : format === 'ambiguous' ? parseInput(cell) : parseNumber(cell, format)
+    return value !== null && value > 0 ? [[r[0]!.toLocaleUpperCase('en-US'), value] as const] : []
+  }))
+}

@@ -9,7 +9,7 @@ export interface LoanCost { received: number; paid: number; left: number; /** Al
 export interface LoanResult {
   payment: number; totalInterest: number
   rows: Instalment[]
-  paidCount: number; paidTl: number; paidInterest: number; balance: number; endMonth: string
+  paidCount: number; paidTl: number; /** Erken kapatırken bir kerede ödenen borç ve kapatıldığı ay. */ payoff: number; closed: string | null; paidInterest: number; balance: number; endMonth: string
   usdTry: number | null
   /** Bugün kapatılsa: her tutar kendi ayının kuruyla. */
   usd: LoanCost | null
@@ -23,7 +23,8 @@ export interface LoanMarket { rates: Readonly<Record<string, MonthRate>>; usdTry
 
 export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket): LoanResult {
   const amount = payment(loan.principal, loan.monthlyRate, loan.months)
-  const paidCount = Math.min(loan.months, Math.max(0, monthsBetween(loan.month, currentMonth)))
+  const closed = loan.closed && loan.closed <= currentMonth && monthsBetween(loan.month, loan.closed) < loan.months ? loan.closed : null
+  const paidCount = Math.min(loan.months, Math.max(0, monthsBetween(loan.month, closed ?? currentMonth)))
   const rows: Instalment[] = []
   let balance = loan.principal
   for (let n = 1; n <= loan.months; n++) {
@@ -31,7 +32,8 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
     balance = n === loan.months ? 0 : balance - principal
     rows.push({ n, month: shiftMonth(loan.month, n), interest, principal, balance, paid: n <= paidCount })
   }
-  const paid = rows.slice(0, paidCount), left = paid.at(-1)?.balance ?? loan.principal
+  const paid = rows.slice(0, paidCount), due = paid.at(-1)?.balance ?? loan.principal
+  const payoff = closed ? due : 0, left = due - payoff
   const usdTry = loan.usdTry ?? market.rates[loan.month]?.average ?? (loan.month === currentMonth ? market.usdTry : null)
   // Bitmemiş ayın ortalaması yoktur; o ay için eldeki son kur kullanılır.
   const lastRate = Object.keys(market.rates).sort().at(-1) ?? ''
@@ -40,7 +42,7 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
   const cost = (first: number | null | undefined, unit: (month: string) => number | null | undefined, now: number | null | undefined): LoanCost | null => {
     const units = paid.map(r => unit(r.month))
     if (!first || !now || units.some(u => !u)) return null
-    const received = loan.principal * first, total = units.reduce<number>((s, u) => s + amount * u!, 0), rest = left * now
+    const received = loan.principal * first, total = units.reduce<number>((s, u) => s + amount * u!, 0) + payoff * (units.at(-1) ?? 0), rest = left * now
     return { received, paid: total, left: rest, gain: received - total - rest }
   }
   const cpiOf = (lookup: CpiLookup) => {
@@ -52,8 +54,8 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
   const real = (month: string) => { const r = rate(month), c = us(month); return r && c && start ? start / c / r : null }
   const lira = (month: string) => { const c = tr(month); return c && today ? today / c : null }
   return {
-    payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount,
-    paidInterest: paid.reduce((s, r) => s + r.interest, 0), balance: left, endMonth: shiftMonth(loan.month, loan.months), usdTry,
+    payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount + payoff, payoff, closed,
+    paidInterest: paid.reduce((s, r) => s + r.interest, 0), balance: left, endMonth: closed ?? shiftMonth(loan.month, loan.months), usdTry,
     usd: cost(usdTry && 1 / usdTry, m => { const r = rate(m); return r && 1 / r }, market.usdTry && 1 / market.usdTry),
     realUsd: cost(usdTry && 1 / usdTry, real, market.usdTry && us(currentMonth) && start ? start / us(currentMonth)! / market.usdTry : null),
     realTl: cost(lira(loan.month), lira, 1),

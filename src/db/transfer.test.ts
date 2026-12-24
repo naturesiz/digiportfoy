@@ -4,10 +4,10 @@ import Dexie from 'dexie'
 import { createBackup, openBackup } from './backup'
 import { db, PortfolioDB } from './db'
 import { demoData } from './demo'
-import { applyTransfer, clearAll, readAll, saveAccount, saveMonth, saveTransaction } from './repo'
+import { applyTransfer, clearAll, readAll, saveAccount, saveExpenses, saveMonth, saveTransaction } from './repo'
 import { computeMonths, propertyIds } from '../engine/months'
 import { startRiskPlan } from '../engine/risk'
-import { readTransfer } from '../engine/transfer'
+import { compareTransfer, readTransfer } from '../engine/transfer'
 import type { Month, Transaction } from '../engine/types'
 
 const stamp = (day: string) => Date.parse(day + 'T00:00:00Z')
@@ -62,6 +62,40 @@ it('elle yazılan kaydın kullandığı hesap, yeni dosyada olmasa da silinmez',
   expect(now.accounts.map(a => a.id).sort()).toEqual(['kasa', 'numbers:hesap:a'])
   expect(now.assets).toHaveLength(1)
   expect(now.transactions.map(t => t.id)).toEqual(['benim'])
+})
+it('hem uygulamaya hem dosyaya yazılan alış bir kez sayılır', async () => {
+  await load(file('2026-03-10', [1], ['2026-01']))
+  const old = (await readAll()).transactions[0]!, mine = { ...old, updatedAt: 1_770_000_000_123 }
+  await saveTransaction({ ...mine, id: 'ayni', quantity: 2 })
+  // Yeni ürün uygulamada başka kimlikle açılmış.
+  await saveTransaction({ ...mine, id: 'yeni', assetId: 'benim-y', quantity: 5 }, { id: 'benim-y', ticker: 'Y', name: 'Y', assetClass: 'ETF', currency: 'USD', price: 1, priceFx: 1, priceDate: null, updatedAt: 1_770_000_000_123 })
+  const next = file('2026-05-10', [1, 2, 2, 5], ['2026-01'])
+  next.transactions = next.transactions.map((t, i) => ({ ...t, id: 'numbers:islem:s' + i, assetId: i === 3 ? 'numbers:urun:y' : t.assetId }))
+  next.assets.push({ ...next.assets[0]!, id: 'numbers:urun:y', ticker: 'y' })
+  expect((await load(next)).transactions).toBe(2)
+  const now = await readAll()
+  expect(now.transactions.map(t => t.quantity).sort()).toEqual([1, 2, 2, 5])
+  expect(now.assets.map(a => a.id).sort()).toEqual(['benim-y', 'numbers:urun:x'])
+})
+it('dosya ile uygulama arasındaki farkları gösterir', async () => {
+  const f = file('2026-03-10', [1, 2], ['2026-01', '2026-02'])
+  await load(f)
+  const same = readTransfer(JSON.stringify(f))
+  expect(compareTransfer(same, await readAll())).toEqual({ months: [], quantities: [] })
+  const month = (await readAll()).months[1]!
+  await saveMonth({ ...month, rows: month.rows.map(r => r.accountId === 'numbers:hesap:a' ? { ...r, close: 130 } : r), updatedAt: 1_770_000_000_456 })
+  const diff = compareTransfer(readTransfer(JSON.stringify(file('2026-05-10', [1, 5], ['2026-01', '2026-02']))), await readAll())
+  expect(diff.months).toEqual([{ month: '2026-02', kept: true, close: { name: 'Ay sonu', now: 130, file: 110 }, contribution: { name: 'Net katkı', now: 0, file: 0 }, result: { name: 'Getiri', now: 20, file: 0 } }])
+  expect(diff.quantities).toEqual([{ name: 'X', now: 3, file: 6 }])
+})
+it('kart dökümü ve düzeltme notları dosyayla gelir; elle yüklenen ay kalır', async () => {
+  const f = file('2026-03-10', [], ['2026-01']), row = { date: '2026-01-05', text: 'Market', amount: 10, category: null, card: null, holder: null, installment: null, kind: 'spend' as const }
+  const expenses = ['2026-01', '2026-02'].map(month => ({ month, rows: [row], updatedAt: f.accounts[0]!.updatedAt }))
+  await saveExpenses([{ month: '2026-01', rows: [{ ...row, amount: 99 }], updatedAt: 1_770_000_000_123 }])
+  const read = readTransfer(JSON.stringify({ ...f, expenses, notes: ['Fiyat düzeltildi'] }))
+  expect(read.notes).toEqual(['Fiyat düzeltildi'])
+  expect((await applyTransfer(read)).expenses).toBe(1)
+  expect((await readAll()).expenses.map(m => m.rows[0]!.amount)).toEqual([99, 10])
 })
 it('bozuk ya da başka dosyayı reddeder', () => {
   const f = file('2026-03-10', [1], ['2026-01'])

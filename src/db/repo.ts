@@ -79,6 +79,7 @@ export const applyTransfer = (file: TransferFile) => db.transaction('rw', all(),
   await db.plans.bulkDelete(remove.plans as Plan['id'][]); await db.assets.bulkDelete(remove.assets); await db.accounts.bulkDelete(remove.accounts)
   await db.accounts.bulkPut(put.accounts); await db.assets.bulkPut(put.assets); await db.transactions.bulkPut(put.transactions)
   await db.months.bulkPut(put.months); await db.plans.bulkPut(put.plans); await db.loans.bulkPut(put.loans)
+  await db.expenses.bulkDelete(remove.expenses); await db.expenses.bulkPut(put.expenses)
   await changed()
   return kept
 })

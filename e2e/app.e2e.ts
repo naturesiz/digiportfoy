@@ -150,7 +150,7 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
   const file = (day: string, quantity: number) => {
     const updatedAt = Date.parse(day + 'T00:00:00Z'), accountId = 'numbers:hesap:a', assetId = 'numbers:urun:x'
     return { name: 'aktarim.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
-      app: 'portfoy-aktarim', format: 1, date: day, plans: [], loans: [],
+      app: 'portfoy-aktarim', format: 1, date: day, plans: [], loans: [], notes: ['Uydurma düzeltme'],
       accounts: [{ id: accountId, name: 'Uydurma Kurum', assetClass: 'ETF', tlShare: 0, updatedAt }],
       assets: [{ id: assetId, ticker: 'UYD', name: 'Uydurma', assetClass: 'ETF', currency: 'USD', price: 12, priceFx: 1, priceDate: day, updatedAt }],
       transactions: [{ id: 'numbers:islem:' + quantity, date: '2026-01-05', type: 'buy', accountId, toAccountId: null, assetId, quantity, price: 10, fee: 0, currency: 'USD', fx: 1, usdTry: 40, note: '', seq: 1, updatedAt }],
@@ -163,10 +163,23 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
     const d = page.getByRole('dialog')
     await d.getByLabel('Aktarım dosyası').setInputFiles(file(day, quantity))
     await expect(d.getByText('1 ay kapanışı')).toBeVisible()
+    await expect(d.getByText('Uydurma düzeltme')).toBeVisible()
+    await expect(d.getByRole('row', { name: 'UYD 5 8' })).toHaveCount(quantity === 8 ? 1 : 0)
     await d.getByRole('button', { name: 'Yükle' }).click()
     await expect(d).toBeHidden()
   }
   await nav(page, 'İşlemler')
   await expect(page.getByText('1 kayıt', { exact: true })).toBeVisible()
   await expect(page.getByText('8 × 10')).toBeVisible()
+
+  await nav(page, 'Varlıklar')
+  await page.getByRole('button', { name: 'Fiyatları güncelle' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByLabel('Fiyat listesi yapıştır').fill('Kod\tFiyat\nuyd\t120,5')
+  await expect(d.getByLabel('UYD fiyatı')).toHaveValue('120,5')
+  await expect(d.getByText('yeni fiyat öncekinden çok farklı')).toBeVisible()
+  await d.getByLabel('Fiyat listesi yapıştır').fill('Kod\tFiyat\nuyd\t12,5')
+  await expect(d.getByText('yeni fiyat öncekinden çok farklı')).toBeHidden()
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByRole('row', { name: /UYD/ }).getByText('100 $')).toBeVisible()
 })

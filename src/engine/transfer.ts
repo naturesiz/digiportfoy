@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { loanSchema, planSchema, type Loan, type Plan } from './plans'
+import { computeMonths, propertyIds } from './months'
+import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from './plans'
+import { computePositions } from './positions'
 import { accountSchema, assetSchema, isoDate, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from './types'
 
 /**
@@ -13,11 +15,13 @@ const DAY = 86_400_000
 const fileSchema = z.object({
   app: z.literal('portfoy-aktarim'), format: z.literal(1), date: isoDate,
   accounts: z.array(accountSchema), assets: z.array(assetSchema), transactions: z.array(transactionSchema), months: z.array(monthSchema),
-  plans: z.array(planSchema), loans: z.array(loanSchema),
+  plans: z.array(planSchema), loans: z.array(loanSchema), expenses: z.array(expenseMonthSchema).default([]),
+  /** Dosya hazırlanırken düzeltilen değerler; yüklemeden önce gösterilir. */
+  notes: z.array(z.string().min(1).max(300)).max(50).default([]),
 })
 export type TransferFile = z.infer<typeof fileSchema>
-export interface TransferData { accounts: Account[]; assets: Asset[]; transactions: Transaction[]; months: Month[]; plans: Plan[]; loans: Loan[] }
-const TABLES = ['accounts', 'assets', 'transactions', 'months', 'plans', 'loans'] as const
+export interface TransferData { accounts: Account[]; assets: Asset[]; transactions: Transaction[]; months: Month[]; plans: Plan[]; loans: Loan[]; expenses: ExpenseMonth[] }
+const TABLES = ['accounts', 'assets', 'transactions', 'months', 'plans', 'loans', 'expenses'] as const
 type Table = (typeof TABLES)[number]
 type Row = { updatedAt: number; id?: string; month?: string }
 
@@ -31,7 +35,7 @@ export interface TransferPlan {
 
 const keyOf = (r: Row) => r.month ?? r.id!
 /** Aktarımla gelmiş ve sonradan değiştirilmemiş kayıt. */
-const imported = (table: Table, r: Row) => r.updatedAt > 0 && r.updatedAt % DAY === 0 && (table === 'months' || table === 'plans' || r.id!.startsWith(PREFIX))
+const imported = (table: Table, r: Row) => r.updatedAt > 0 && r.updatedAt % DAY === 0 && (table === 'months' || table === 'plans' || table === 'expenses' || r.id!.startsWith(PREFIX))
 
 export function readTransfer(text: string): TransferFile {
   let raw: unknown
@@ -49,13 +53,41 @@ export function readTransfer(text: string): TransferFile {
   return file
 }
 
+const empty = <T>(value: () => T) => Object.fromEntries(TABLES.map(t => [t, value()])) as Record<Table, T>
+const plainName = (s: string) => s.trim().toLocaleLowerCase('tr-TR')
+const near = (a: number, b: number) => Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b))
+
+/**
+ * Aynı alım satım hem uygulamaya hem Numbers'a yazılmış olabilir. Elle eklenen hesap ve ürün adından, işlem de gününden,
+ * türünden, adedinden ve fiyatından tanınır; dosyadaki eşi ikinci kez yazılmaz.
+ */
+function withoutTwins(file: TransferFile, existing: TransferData) {
+  const same = new Map<string, string>()
+  const own = <T extends Account | Asset>(table: 'accounts' | 'assets', mine: T[], theirs: T[], name: (x: T) => string) => {
+    const known = new Map(mine.filter(x => !x.id.startsWith(PREFIX)).map(x => [plainName(name(x)), x.id]))
+    for (const x of theirs) { const id = known.get(plainName(name(x))); if (id) same.set(table + x.id, id) }
+    return theirs.filter(x => !same.has(table + x.id))
+  }
+  const accounts = own('accounts', existing.accounts, file.accounts, a => a.name), assets = own('assets', existing.assets, file.assets, a => a.ticker)
+  const account = (id: string) => same.get('accounts' + id) ?? id, asset = (id: string) => same.get('assets' + id) ?? id
+  const mine = existing.transactions.filter(t => !t.id.startsWith(PREFIX))
+  let twins = 0
+  const transactions = file.transactions.flatMap(raw => {
+    const t = { ...raw, accountId: account(raw.accountId), toAccountId: raw.toAccountId && account(raw.toAccountId), assetId: raw.assetId && asset(raw.assetId) }
+    const at = mine.findIndex(m => m.date === t.date && m.type === t.type && m.assetId === t.assetId && m.currency === t.currency && near(m.quantity, t.quantity) && near(m.price, t.price))
+    if (at < 0) return [t]
+    mine.splice(at, 1); twins++
+    return []
+  })
+  const months = file.months.map(m => ({ ...m, rows: m.rows.map(r => ({ ...r, accountId: account(r.accountId) })), prices: m.prices.map(p => ({ ...p, assetId: asset(p.assetId) })) }))
+  return { data: { ...file, accounts, assets, transactions, months }, twins }
+}
+
 export function planTransfer(file: TransferFile, existing: TransferData): TransferPlan {
-  const put: Record<Table, Row[]> = { accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [] }
-  const remove: TransferPlan['remove'] = { accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [] }
-  const kept: TransferPlan['kept'] = { accounts: 0, assets: 0, transactions: 0, months: 0, plans: 0, loans: 0 }
-  const left: Record<Table, Row[]> = { accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [] }
+  const put = empty<Row[]>(() => []), remove = empty<string[]>(() => []), kept = empty(() => 0), left = empty<Row[]>(() => [])
+  const { data, twins } = withoutTwins(file, existing)
   for (const t of TABLES) {
-    const incoming = new Map((file[t] as Row[]).map(r => [keyOf(r), r]))
+    const incoming = new Map((data[t] as Row[]).map(r => [keyOf(r), r]))
     for (const r of existing[t] as Row[]) {
       const key = keyOf(r)
       if (!imported(t, r)) { if (incoming.delete(key)) kept[t]++; left[t].push(r) }
@@ -63,10 +95,43 @@ export function planTransfer(file: TransferFile, existing: TransferData): Transf
     }
     put[t] = [...incoming.values()]
   }
+  kept.transactions += twins
   // Kalan kayıtların kullandığı hesap ve ürün silinmez.
   const used = new Set<string>()
   for (const t of left.transactions as Transaction[]) for (const id of [t.accountId, t.toAccountId, t.assetId]) if (id) used.add(id)
   for (const m of left.months as Month[]) { m.rows.forEach(r => used.add(r.accountId)); m.prices.forEach(p => used.add(p.assetId)) }
   remove.accounts = remove.accounts.filter(id => !used.has(id)); remove.assets = remove.assets.filter(id => !used.has(id))
   return { put: put as unknown as TransferData, remove, kept }
+}
+
+export interface TransferChange { name: string; now: number; file: number }
+export interface TransferComparison {
+  /** Elle kapatılan ya da düzeltilen aylar: yüklemede uygulamadaki kayıt kalır. */
+  months: Array<{ month: string; kept: boolean; close: TransferChange; contribution: TransferChange; result: TransferChange }>
+  quantities: TransferChange[]
+}
+
+/** İki düzen birlikte kullanılırken: uygulamadaki kayıtlarla dosyanın ay ay ve ürün ürün farkı. Bir doların altı fark sayılmaz. */
+export function compareTransfer(file: TransferFile, existing: TransferData): TransferComparison {
+  const { data } = withoutTwins(file, { ...existing, transactions: [] })
+  const run = (d: Pick<TransferData, 'accounts' | 'months'>) => new Map(computeMonths(d.months, propertyIds(d.accounts)).map(r => [r.month, r]))
+  const own = run(existing), theirs = run({ accounts: [...existing.accounts, ...data.accounts], months: data.months })
+  const change = (name: string, now: number, value: number): TransferChange => ({ name, now, file: value })
+  const months = existing.months.flatMap(m => {
+    const a = own.get(m.month), b = theirs.get(m.month)
+    if (!a || !b) return []
+    const row = {
+      month: m.month, kept: !imported('months', m), close: change('Ay sonu', a.close, b.close),
+      contribution: change('Net katkı', a.contribution - a.withdrawal, b.contribution - b.withdrawal), result: change('Getiri', a.result, b.result),
+    }
+    return [row.close, row.contribution, row.result].some(c => Math.abs(c.now - c.file) >= 1) ? [row] : []
+  }).sort((a, b) => a.month < b.month ? 1 : -1)
+  const held = (d: Pick<TransferData, 'transactions' | 'assets'>) => new Map(computePositions(d.transactions, d.assets).map(p => [plainName(p.asset.ticker), p]))
+  if (!existing.transactions.length) return { months, quantities: [] }
+  const mine = held(existing), listed = held(file)
+  const quantities = [...new Set([...mine.keys(), ...listed.keys()])].sort().flatMap(k => {
+    const a = mine.get(k), b = listed.get(k), now = a?.quantity ?? 0, value = b?.quantity ?? 0
+    return near(now, value) || Math.abs(now - value) < 1e-6 ? [] : [change((a ?? b)!.asset.ticker, now, value)]
+  })
+  return { months, quantities }
 }

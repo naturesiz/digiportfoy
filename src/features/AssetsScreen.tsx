@@ -4,7 +4,7 @@ import { toast } from '../app/toast'
 import { Card, Dialog, Empty, Field, Money, Notice, NumberInput, PageHeader, Rate, Stat, UnitToggle } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { savePrices } from '../db/repo'
-import { parseInput, plain } from '../engine/numbers'
+import { parseInput, plain, readPriceList } from '../engine/numbers'
 import { computePositions, totals, type Position } from '../engine/positions'
 import { LedgerRow } from './LedgerRow'
 
@@ -76,7 +76,15 @@ function PriceDialog({ positions, onClose }: { positions: Position[]; onClose: (
   const [rate, setRate] = useState(usdTry ? plain(usdTry) : '')
   const [values, setValues] = useState<Record<string, { price: string; fx: string }>>(() => Object.fromEntries(positions.map(({ asset: a }) =>
     [a.id, { price: a.price === null ? '' : plain(a.price, 8), fx: a.currency === 'USD' || a.currency === 'TRY' ? '' : plain(a.priceFx) }])))
+  const [pasted, setPasted] = useState<number | null>(null)
   const { error, busy, run } = useAction()
+  const paste = (text: string) => {
+    const list = readPriceList(text), found = positions.filter(p => list.has(p.asset.ticker.toLocaleUpperCase('en-US')))
+    setPasted(text.trim() ? found.length : null)
+    setValues(v => ({ ...v, ...Object.fromEntries(found.map(({ asset: a }) => [a.id, { ...v[a.id]!, price: plain(list.get(a.ticker.toLocaleUpperCase('en-US'))!, 8) }])) }))
+  }
+  /** Son fiyatın üç katından uzak fiyat çoğunlukla yanlış para birimi ya da kaymış ondalıktır. */
+  const odd = positions.filter(({ asset: a }) => { const n = parseInput(values[a.id]!.price); return n !== null && n > 0 && !!a.price && (n / a.price > 3 || a.price / n > 3) })
   const save = () => run(async () => {
     const lira = rate.trim() ? parseInput(rate) : null
     if (rate.trim() && !(lira && lira > 0)) throw new Error('USD/TL kuru okunamadı.')
@@ -94,12 +102,14 @@ function PriceDialog({ positions, onClose }: { positions: Position[]; onClose: (
   })
   return <Dialog title="Güncel fiyatlar" onClose={onClose}>
     <Field label="Bugünkü USD/TL">{id => <NumberInput id={id} value={rate} onChange={setRate} />}</Field>
+    <Field label="Fiyat listesi yapıştır" hint={pasted === null ? 'Numbers’ta kod ve fiyat sütunlarını kopyala; her ürün kendi para biriminde olmalı' : `${pasted} ürünün fiyatı dolduruldu, kaydetmeden önce kontrol et`}>{id => <textarea id={id} className="input" rows={2} onChange={e => paste(e.target.value)} />}</Field>
     {positions.map(({ asset: a }) => <div className="row" key={a.id}>
       <span className="grow"><strong>{a.ticker}</strong> <span className="subtle">{a.name}</span></span>
       {values[a.id]!.fx !== '' && <div style={{ width: 120 }}><NumberInput aria-label={`${a.ticker}, 1 USD kaç ${a.currency}`} value={values[a.id]!.fx} onChange={fx => setValues(v => ({ ...v, [a.id]: { ...v[a.id]!, fx } }))} /></div>}
       <div style={{ width: 150 }}><NumberInput aria-label={`${a.ticker} fiyatı`} value={values[a.id]!.price} onChange={price => setValues(v => ({ ...v, [a.id]: { ...v[a.id]!, price } }))} /></div>
       <span className="subtle" style={{ width: 34 }}>{a.currency}</span>
     </div>)}
+    {odd.length > 0 && <Notice>{odd.map(p => p.asset.ticker).join(', ')}: yeni fiyat öncekinden çok farklı. Para birimini ve virgülü kontrol et.</Notice>}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button><button className="btn btn-primary" disabled={busy} onClick={save}>Kaydet</button></div>
   </Dialog>

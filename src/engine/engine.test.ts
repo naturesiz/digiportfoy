@@ -1,6 +1,6 @@
 import { assetMonths } from './assetMonths'
 import { classResults, computeMonths, flowsFor, propertyIds, shiftMonth, tlShare, yearly } from './months'
-import { inferFormat, parseInput, parseNumber } from './numbers'
+import { inferFormat, parseInput, parseNumber, readPriceList } from './numbers'
 import { computePositions, totals } from './positions'
 import type { Account, Asset, Month, MonthRow, Transaction } from './types'
 import { monthlyScore, monthlyScores, type ScoreInput } from './score'
@@ -196,4 +196,9 @@ describe('sayılar', () => {
     expect(inferFormat(['5,65', '5.65'])).toBe('ambiguous')
     expect(inferFormat(['12', '7'])).toBe('en')
   })
+})
+
+it('yapıştırılan fiyat listesini iki sayı biçiminde de okur', () => {
+  expect([...readPriceList('Kod\tFiyat\nabc\t1.234,50\nXYZ.IS\tXyz AŞ\t₺ 12,5\n\nBOŞ\t–')]).toEqual([['ABC', 1234.5], ['XYZ.IS', 12.5]])
+  expect([...readPriceList('ABC 1,234.50\nXYZ 0.125')]).toEqual([['ABC', 1234.5], ['XYZ', 0.125]])
 })
