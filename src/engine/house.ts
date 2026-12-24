@@ -148,15 +148,33 @@ export function rateFxGrid(plan: HousePlan, start: HouseStart, bought: number) {
   return { rates, growths, values: rates.map(loanRate => growths.map(fxGrowth => averagePressure({ ...plan, loanRate, fxGrowth }, start, bought, bought + 36))) }
 }
 
-export interface LoanOption { loan: number; downPayment: number; payment: number; planned: boolean; affordable: boolean; end: HouseEnd }
+export interface LoanOption {
+  loan: number; downPayment: number; payment: number; planned: boolean; affordable: boolean; end: HouseEnd
+  /** 0 rahat, 100 çok riskli: en düşük portföy, taksit yükü, düşüşten sonra kalan ve sondaki portföy. */
+  risk: number
+  /** Portföy sınırın altına hiç inmiyor ve taksit maaşa göre sınırı aşmıyor. */
+  passes: boolean
+  /** Sonda en çok varlık, koşulları geçen en yüksek kredi, dengeli seçim. */
+  best: Array<'wealth' | 'largest' | 'balanced'>
+}
 /** Aynı ev farklı kredi tutarlarıyla: kredi azaldıkça peşinat aynı kadar artar. */
 export function loanOptions(plan: HousePlan, start: HouseStart, bought: number): LoanOption[] {
   const total = plan.loan + plan.downPayment, most = Math.min(total, plan.homeValue * 0.8)
   const loans = [...new Set([...Array.from({ length: 7 }, (_, k) => Math.round(most * k / 6 / 1000) * 1000), plan.loan])].sort((a, b) => a - b)
-  return loans.map(loan => {
-    const p = { ...plan, loan, downPayment: total - loan }, r = housePlan(p, start), m = r.months[Math.min(bought, r.months.length - 1)]!
-    return { loan, downPayment: p.downPayment, payment: m.payment, planned: loan === plan.loan, affordable: m.afterDown >= 0, end: r.outcome(m.index) }
+  const part = (v: number) => Math.min(1, Math.max(0, v)), buffer = Math.max(1, plan.buffer)
+  const rows = loans.map(loan => {
+    const p = { ...plan, loan, downPayment: total - loan }, r = housePlan(p, start), m = r.months[Math.min(bought, r.months.length - 1)]!, end = r.outcome(m.index)
+    const burden = m.burden === null ? 0 : m.burden, heavy = part((burden - plan.burdenLimit * 0.67) / Math.max(0.01, plan.burdenLimit * 0.33))
+    const risk = 100 * (0.35 * part(1 - end.lowest / (buffer * 2)) + 0.3 * heavy + 0.2 * part(1 - m.afterShock / buffer) + 0.15 * part(1 - end.withHouse / (buffer * 4)))
+    return { loan, downPayment: p.downPayment, payment: m.payment, planned: loan === plan.loan, affordable: m.afterDown >= 0, end, risk, burden, shocked: m.afterShock,
+      passes: m.afterDown >= 0 && end.lowest >= plan.buffer && burden <= plan.burdenLimit, wealth: end.withHouse + end.equity }
   })
+  const top = (list: typeof rows, score: (r: typeof rows[number]) => number) => list.reduce<typeof rows[number] | null>((a, b) => !a || score(b) > score(a) + 1e-9 ? b : a, null)
+  const highest = [Math.max(1, ...rows.map(r => r.wealth)), Math.max(1, ...rows.map(r => Math.max(0, r.end.lowest) + r.end.withHouse)), Math.max(1, ...rows.map(r => r.shocked))] as const, fit = rows.filter(r => r.passes)
+  const wealth = top(rows.filter(r => r.affordable), r => r.wealth), largest = top(fit, r => r.loan)
+  const balanced = top(fit, r => 0.4 * part(r.wealth / highest[0]) + 0.3 * part((Math.max(0, r.end.lowest) + r.end.withHouse) / highest[1]) + 0.2 * (1 - part(r.burden / plan.burdenLimit)) + 0.1 * part(r.shocked / highest[2]))
+  return rows.map(({ loan, downPayment, payment, planned, affordable, end, risk, passes }, i) => ({ loan, downPayment, payment, planned, affordable, end, risk, passes,
+    best: [...rows[i] === wealth ? ['wealth' as const] : [], ...rows[i] === largest ? ['largest' as const] : [], ...rows[i] === balanced ? ['balanced' as const] : []] }))
 }
 /** Taksitin kiradan ilk üç yıldaki ortalama fazlası: satırlar aylık faiz, sütunlar kredi tutarı. */
 export function rateLoanGrid(plan: HousePlan, start: HouseStart, bought: number) {

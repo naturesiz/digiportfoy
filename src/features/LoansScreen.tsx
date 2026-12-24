@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { localToday, monthName, shortMonth, useData } from '../app/data'
+import { amount, localToday, monthName, shortMonth, useData } from '../app/data'
+import { StackChart } from '../components/diagrams'
 import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/PlanForm'
 import { Card, Confirm, Empty, Field, Money, Notice, NumberInput, Stat } from '../components/ui'
 import { deleteLoan, saveLoan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
 import { loanResult, presentValue, type Instalment, type LoanCost } from '../engine/loans'
 import { trCpi, usdTryRates } from '../engine/market'
-import { parseInput, plain } from '../engine/numbers'
+import { compact, parseInput, plain } from '../engine/numbers'
 import type { Loan } from '../engine/plans'
 import type { Unit } from '../engine/positions'
 import { goldOunce, lastGoldMonth, OUNCE } from '../engine/world'
@@ -70,11 +71,23 @@ function LoanCard({ loan, now, usdTry, onEdit, onDelete }: { loan: Loan; now: st
       <thead><tr><th>{r.balance > 0 ? 'Bugün kapatsan' : 'Kapandığında'}</th><th className="n">Sonuç</th><th className="n">Alınan</th><th className="n">Ödenen</th><th className="n">Kalan</th></tr></thead>
       <tbody>{rows.map(([label, hint, c]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n"><Money value={c?.gain ?? null} signed /></td>{([c?.received, c?.paid, c?.left] as const).map((v, i) => <td key={i} className="n"><Money value={v ?? null} /></td>)}</tr>)}</tbody></table></div>
     <p className="field-hint">Sonuç = alınan − ödenen − kalan. Artı ise kredi kazandırmış, eksi ise maliyet. Çizgi (–), o ayların kuru ya da enflasyonu bilinmiyor demektir.</p>
+    <InstalmentChart rows={r.closed ? r.rows.slice(0, r.paidCount) : r.rows} rate={at} />
     <details><summary className="btn btn-ghost btn-sm">Taksitler</summary><div className="table-wrap"><table className="table">
       <thead><tr><th>Ay</th><th className="n">Faiz</th><th className="n">Anapara</th><th className="n">Kalan</th></tr></thead>
       <tbody>{(r.closed ? r.rows.slice(0, r.paidCount) : r.rows).map(x => <tr key={x.n} className={x.paid ? 'subtle' : undefined}><td>{x.n}. {shortMonth(x.month)}{x.paid && <small>Ödendi</small>}</td><td className="n">{tl(x.interest, at(x.month))}</td><td className="n">{tl(x.principal, at(x.month))}</td><td className="n">{tl(x.balance, at(x.month))}</td></tr>)}</tbody>
     </table></div></details>
   </Card>
+}
+
+/** Taksitin ne kadarı faiz, ne kadarı borcun kendisi; uzun kredide üçer aylık toplanır. */
+function InstalmentChart({ rows, rate }: { rows: Instalment[]; rate: (month: string) => number | null }) {
+  const { unit } = useData(), size = rows.length > 48 ? 3 : 1
+  const own = (v: number, month: string) => { const r = unit === 'TRY' ? 1 : rate(month); return r ? v / r : 0 }, text = (v: number) => amount(v, unit)
+  const columns = Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, i * size + size)).map(list => {
+    const interest = list.reduce((s, x) => s + own(x.interest, x.month), 0), principal = list.reduce((s, x) => s + own(x.principal, x.month), 0), last = list.at(-1)!
+    return { label: shortMonth(last.month), parts: [principal, interest], tip: <><strong>{text(principal + interest)}</strong>Borçtan düşen {text(principal)}<br />Faiz {text(interest)}<br />Kalan {text(own(last.balance, last.month))}<br />{monthName(last.month)}{size > 1 && ', üç ay'}</> }
+  })
+  return rows.length < 2 ? null : <div className="section-gap"><h3 className="section-title">Taksitin içi</h3><StackChart label="Taksitlerde faiz ve anapara" names={['Borçtan düşen', 'Faiz']} format={compact} columns={columns} /></div>
 }
 
 function Compare({ list, now, usdTry }: { list: Loan[]; now: string; usdTry: number | null }) {

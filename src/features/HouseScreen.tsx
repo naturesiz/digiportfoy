@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react'
 import { amount, monthName, useData, useShow } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
+import { StackChart } from '../components/diagrams'
 import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/PlanForm'
 import { Card, Empty, Field, Money, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { monthsBetween } from '../engine/finance'
-import { housePath, housePlan, loanOptions, rateFxGrid, rateLoanGrid, rentVersusLoan, type CheckId, type HouseMonth, type HouseStart, type StrategyId } from '../engine/house'
+import { housePath, loanOptions, rateFxGrid, rateLoanGrid, rentVersusLoan, type CheckId, type HouseMonth, type StrategyId } from '../engine/house'
 import { simulate } from '../engine/monteCarlo'
 import { shiftMonth } from '../engine/months'
 import { compact, plain } from '../engine/numbers'
-import { contributionAt } from '../engine/phases'
 import type { HousePlan } from '../engine/plans'
 import { HomePricesCard } from './ForecastCards'
 import { PhasesCard } from './PhasesCard'
+import { useHouse } from './useHouse'
 import { useVolatility } from './useVolatility'
 
 const SPECS: ReadonlyArray<Spec<Exclude<keyof HousePlan, 'id' | 'updatedAt'>>> = [
@@ -40,22 +41,14 @@ const STRATEGIES: Array<[StrategyId | 'own', string, string]> = [
   ['safe', 'Rahat alım', 'Yolun ikinci yarısında, sınırın 1,5 katı para kalarak'], ['own', 'Kendim seçeyim', 'Ay senden'],
 ]
 
+const BEST = [['wealth', 'Sonda en çok varlık', 'Yalnız sondaki toplama bakar'], ['largest', 'Sınırların içindeki en yüksek kredi', 'Elde kalan para ve taksit yazdığın sınırları aşmıyor'], ['balanced', 'Dengeli seçim', 'Varlık, elde kalan para, taksit yükü ve düşüşe dayanma birlikte']] as const
+
 export default function HouseScreen() {
-  const { results, plans, usdTry, unit, closeRate } = useData()
+  const { results, usdTry, unit, closeRate } = useData()
   const { show, signed, convert } = useShow()
-  const [editing, setEditing] = useState(false), [picked, setPicked] = useState<StrategyId | 'own'>('first'), [ownMonth, setOwnMonth] = useState('')
+  const [rentShift, setRentShift] = useState(0), [editing, setEditing] = useState(false), [picked, setPicked] = useState<StrategyId | 'own'>('first'), [ownMonth, setOwnMonth] = useState('')
   const { own, volatility } = useVolatility()
-  const plan = plans.find(p => p.id === 'house'), retire = plans.find(p => p.id === 'retirement'), last = results.at(-1)
-  const start = useMemo((): HouseStart | null => {
-    if (!plan || !last || !usdTry) return null
-    // Evreler bugünün dolarıyla yazılır; ev hesabı o ayın dolarıyla yürür.
-    const phased = plans.some(p => p.id === 'simulation' && p.phases.length > 0), at = contributionAt(plans, plan.contribution)
-    return {
-      month: last.month, portfolio: last.close, usdTry, salary: results.findLast(r => r.record.salary !== null)?.record.salary ?? null, until: retire?.retireAt ?? null,
-      contributionAt: phased ? m => at(m) * (1 + own.inflation) ** (monthsBetween(last.month, m) / 12) : undefined,
-    }
-  }, [plan, plans, last, usdTry, results, retire, own.inflation])
-  const result = useMemo(() => plan && start && housePlan(plan, start), [plan, start])
+  const { plan, retire, start, result } = useHouse(), last = results.at(-1)
   const ready = useMemo(() => plan && start && simulate({
     start: start.portfolio, months: Math.min(240, result!.months.length - 1), retireAt: Math.min(240, result!.months.length - 1), contribution: i => start.contributionAt?.(shiftMonth(start.month, i)) ?? plan.contribution,
     spend: 0, pension: () => 0, reserve: 0, annual: plan.portfolioReturn, volatility, paths: Math.min(own.paths, 3000), seed: own.seed, target: plan.downPayment + plan.buffer,
@@ -76,7 +69,7 @@ export default function HouseScreen() {
   const quarters = flows.filter((_, i) => i % 3 === 0), cheaper = flows.find(f => f.instalment > 0 && f.extra <= 0)
   const years = Array.from({ length: Math.ceil(flows.length / 12) }, (_, y) => { const list = flows.slice(y * 12, y * 12 + 12); return { month: list[0]!.month, extra: list.reduce((s, f) => s + f.extra, 0) / list.length, total: list.at(-1)!.total } })
   const window = result.months.slice(0, Math.max(61, Math.min(result.months.length, (result.nearest.index || 24) * 2 + 1))).filter(x => x.index % 3 === 0)
-  const grid = rateFxGrid(plan, start, m.index), loanGrid = plan.loan > 0 ? rateLoanGrid(plan, start, m.index) : null, loans = loanOptions(plan, start, m.index)
+  const grid = rateFxGrid({ ...plan, rentGrowth: plan.rentGrowth + rentShift }, start, m.index), loanGrid = plan.loan > 0 ? rateLoanGrid(plan, start, m.index) : null, loans = loanOptions(plan, start, m.index)
   const tone = (v: number) => (plan.pressureLimit - v) / Math.max(1, Math.abs(plan.pressureLimit))
   const same = (a: number, b: number) => Math.abs(a - b) < 1e-9
   return <>
@@ -132,17 +125,17 @@ export default function HouseScreen() {
         points={ready.at.map((i, k) => ({ label: shiftMonth(start.month, i).slice(0, 4), value: ready.reached[k]! * 100, tip: <><strong>%{plain(ready.reached[k]! * 100, 0)}</strong>{monthName(shiftMonth(start.month, i))}</> }))} />
         <p className="field-hint">Portföyün dalgalanırsa {show(plan.downPayment + plan.buffer)} tutarına ulaşma olasılığı; oynaklık %{plain(volatility * 100, 1)}.</p></Card>
     </div>
-    {plan.loan > 0 && <Card title="Faiz ve kur değişirse taksit yükü"><Matrix label="Aylık faiz ve doların artışına göre taksitin kiradan fazlası" corner="Aylık faiz / dolar artışı"
+    {plan.loan > 0 && <Card title="Faiz, kur ve kira değişirse taksit yükü"><div className="controls spaced"><div className="segmented" role="group" aria-label="Yıllık kira artışı">{[-0.1, 0, 0.1].map(d => <button key={d} type="button" aria-pressed={rentShift === d} onClick={() => setRentShift(d)}>Kira yılda %{plain((plan.rentGrowth + d) * 100, 0)}</button>)}</div></div><Matrix label="Aylık faiz ve doların artışına göre taksitin kiradan fazlası" corner="Aylık faiz / dolar artışı"
       columns={grid.growths.map(g => ({ text: '%' + plain(g * 100, 0), current: same(g, plan.fxGrowth) }))}
       rows={grid.rates.map((rate, i) => ({ text: '%' + plain(rate * 100, 2), current: same(rate, plan.loanRate), cells: grid.values[i]!.map(v => ({ text: compact(convert(v) ?? 0), tone: tone(v) })) }))} />
       <p className="field-hint">Taksitin kiradan aylık fazlası, ilk üç yılın ortalaması. Yeşil, yazdığın {show(plan.pressureLimit)} sınırının altıdır. Dolar yavaş artarsa sabit TL taksit dolar olarak ağır kalır.</p></Card>}
     {plan.loan > 0 && <Card title="Ne kadar kredi çekmeli?">
-      <TimeChart kind="line" label="Kredi tutarına göre emeklilikteki toplam varlık" name="Sonda toplam varlık" format={compact} height={220}
-        points={loans.map(l => ({ label: compact(convert(l.loan) ?? 0), value: convert(l.end.withHouse + l.end.equity) ?? 0, tip: <><strong>{show(l.end.withHouse + l.end.equity)}</strong>En düşük portföy {show(l.end.lowest)}<br />Kredi {show(l.loan)}</> }))}
-        others={[{ name: 'Yolda en düşük portföy', values: loans.map(l => convert(l.end.lowest)) }]} />
-      <div className="table-wrap"><table className="table"><thead><tr><th>Kredi</th><th className="n">İlk taksit</th><th className="n">En düşük portföy</th><th className="n">Sonda toplam</th><th className="n wide">Peşinat</th></tr></thead>
-        <tbody>{loans.map(l => <tr key={l.loan}><td><span className="amount">{show(l.loan)}</span>{l.planned && <small>Planın</small>}{!l.affordable && <small>Peşinat yetmiyor</small>}</td><td className="n">{show(l.payment)}</td><td className="n"><Money value={convert(l.end.lowest)} /></td><td className="n"><Money value={convert(l.end.withHouse + l.end.equity)} /></td><td className="n wide">{show(l.downPayment)}</td></tr>)}</tbody></table></div>
-      <p className="field-hint">Ev aynı ev: kredi azaldıkça peşinat o kadar artar.</p></Card>}
+      <StackChart label="Kredi tutarına göre sondaki varlık" names={['Portföy', 'Evin borçsuz değeri']} format={compact} line={{ name: 'Yolda en düşük portföy', values: loans.map(l => convert(l.end.lowest) ?? 0) }}
+        columns={loans.map(l => ({ label: compact(convert(l.loan) ?? 0), parts: [convert(l.end.withHouse) ?? 0, convert(l.end.equity) ?? 0], tip: <><strong>Sonda {show(l.end.withHouse + l.end.equity)}</strong>Portföy {show(l.end.withHouse)}<br />Ev {show(l.end.equity)}<br />En düşük portföy {show(l.end.lowest)}<br />Kredi {show(l.loan)}</> }))} />
+      <div className="grid grid-3 section-gap">{BEST.map(([id, name, hint]) => { const l = loans.find(x => x.best.includes(id)); return <Stat key={id} label={name} hint={l ? hint : 'Yazdığın sınırların içinde kalan kredi yok'}>{l ? show(l.loan) : '–'}</Stat> })}</div>
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Kredi seçenekleri"><table className="table"><thead><tr><th>Kredi</th><th className="n">İlk taksit</th><th className="n">En düşük portföy</th><th className="n">Sonda toplam</th><th className="n">Risk</th><th className="n wide">Peşinat</th></tr></thead>
+        <tbody>{loans.map(l => <tr key={l.loan}><td><span className="amount">{show(l.loan)}</span>{l.planned && <small>Planın</small>}{l.best.map(b => <small key={b}>{BEST.find(x => x[0] === b)![1]}</small>)}{!l.affordable && <small>Peşinat yetmiyor</small>}</td><td className="n">{show(l.payment)}</td><td className="n"><Money value={convert(l.end.lowest)} /></td><td className="n"><Money value={convert(l.end.withHouse + l.end.equity)} /></td><td className="n"><span className={'badge ' + (l.risk < 30 ? 'badge-success' : l.risk < 60 ? 'badge-warning' : 'badge-danger')}>{plain(l.risk, 0)}</span></td><td className="n wide">{show(l.downPayment)}</td></tr>)}</tbody></table></div>
+      <p className="field-hint">Ev aynı ev: kredi azaldıkça peşinat o kadar artar. Risk 0 ile 100 arasıdır: yolda en düşük portföy, taksitin maaşa oranı, düşüşten sonra kalan ve sondaki portföy birlikte puanlanır.</p></Card>}
     {loanGrid && <Card title="Faiz ve kredi tutarına göre taksit yükü"><Matrix label="Aylık faiz ve kredi tutarına göre taksitin kiradan fazlası" corner="Aylık faiz / kredi"
       columns={loanGrid.loans.map(l => ({ text: compact(convert(l) ?? 0), current: same(l, plan.loan) }))}
       rows={loanGrid.rates.map((rate, i) => ({ text: '%' + plain(rate * 100, 2), current: same(rate, plan.loanRate), cells: loanGrid.values[i]!.map(v => ({ text: compact(convert(v) ?? 0), tone: tone(v) })) }))} />

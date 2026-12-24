@@ -406,3 +406,12 @@ button.heat-cell { cursor: pointer; }
 .year-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-6) var(--space-8); }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-6) var(--space-8); align-items: start; }
 @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } }
+
+.pairs .legend { margin: 0 0 var(--space-3); }
+.pair { display: grid; grid-template-columns: 116px 1fr; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-top: 1px solid var(--c-border); font-size: var(--fs-sm); }
+.pair > div > div { display: grid; grid-template-columns: 1fr 56px; gap: var(--space-2); align-items: center; }
+.pair i { display: block; height: 9px; border-radius: 0 3px 3px 0; }
+.pair .num { text-align: right; }
+.card > .grid + .section-title, .card > .pie + .section-title, .card > .split + .section-title, .card > .field-hint + .section-title, .card .section-gap { margin-top: var(--space-5); }
+.split > section > .section-title { margin-bottom: var(--space-3); }
+@media (max-width: 600px) { .grid-3.pairs-narrow { grid-template-columns: 1fr 1fr; gap: var(--space-3); } .pairs-narrow .card { padding: var(--space-4); } .pairs-narrow .stat { font-size: 1.125rem; overflow-wrap: anywhere; } }

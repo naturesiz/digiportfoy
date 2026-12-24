@@ -17,7 +17,9 @@ export function stressTests(result: MonthResult, accounts: Account[], unit: Unit
   const byId = new Map(accounts.map(a => [a.id, a]))
   const rows = result.rows.flatMap(r => { const a = byId.get(r.accountId); return a && a.assetClass !== PROPERTY && r.close > 0 ? [{ close: r.close, name: a.assetClass, tl: a.tlShare ?? 0 }] : [] })
   const effect = (r: typeof rows[number], s: Scenario) => (1 + (s.classes?.[r.name] ?? 0)) * (unit === 'USD' ? 1 - r.tl + r.tl / (1 + (s.dollar ?? 0)) : r.tl + (1 - r.tl) * (1 + (s.dollar ?? 0)))
-  const list = SCENARIOS.map(s => ({ label: s.label, hint: s.hint, loss: rows.reduce((sum, r) => sum + r.close * (effect(r, s) - 1), 0) })).filter(s => s.loss < -0.5)
+  // TL bakışta doların artması kayıp değildir: ne listeye ne de en kötü duruma girer.
+  const bad = SCENARIOS.map(scenario => ({ scenario, loss: rows.reduce((sum, r) => sum + r.close * (effect(r, scenario) - 1), 0) })).filter(s => s.loss < -0.5)
+  const list = bad.map(({ scenario: { label, hint }, loss }) => ({ label, hint, loss }))
   if (list.length < 2) return list
-  return [...list, { label: 'Hepsi aynı anda olursa', hint: 'En kötü durum', loss: rows.reduce((sum, r) => sum + r.close * (SCENARIOS.reduce((p, s) => p * effect(r, s), 1) - 1), 0) }]
+  return [...list, { label: 'Hepsi aynı anda olursa', hint: 'En kötü durum', loss: rows.reduce((sum, r) => sum + r.close * (bad.reduce((p, s) => p * effect(r, s.scenario), 1) - 1), 0) }]
 }

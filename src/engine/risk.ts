@@ -174,3 +174,20 @@ export function gauges(model: RiskModel, measured: MeasuredRisk | null): Gauge[]
 export const riskMultiple = (p: { weight: number; contribution: number }) => p.weight > 0 ? p.contribution / p.weight : null
 /** Kurun `days` iş gününde beklenen oynaması; yılda 252 iş günü. */
 export const currencyDays = (annual: number, days: number) => annual * Math.sqrt(days / 252)
+
+export interface Tail { /** Yirmi ayın en kötüsünün sınırı. */ limit: number; /** Sınırın altındaki ayların ortalaması. */ average: number; worst: number; months: number }
+/** Gerçekleşen aylık getirilerin en kötü %5’i; yirmi aydan kısa geçmişte anlamı yoktur. */
+export function monthlyTail(results: MonthResult[]): Tail | null {
+  const rates = results.flatMap(r => r.rate ?? []).sort((a, b) => a - b)
+  if (rates.length < 20) return null
+  const at = (rates.length - 1) * 0.05, low = Math.floor(at), limit = rates[low]! + (rates[low + 1]! - rates[low]!) * (at - low)
+  const below = rates.filter(r => r <= limit)
+  return { limit, average: below.reduce((s, v) => s + v, 0) / below.length, worst: rates[0]!, months: rates.length }
+}
+
+/** Aylık getiri ve katkıyla `target` tutarına kaç ay var? 100 yılda ulaşılmıyorsa null. */
+export function monthsTo(start: number, target: number, monthly: number, contribution: number) {
+  let value = start
+  for (let i = 0; i <= 1200; i++) { if (value >= target - 1e-6) return i; value = value * (1 + monthly) + contribution }
+  return null
+}

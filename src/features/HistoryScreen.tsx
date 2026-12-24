@@ -4,7 +4,7 @@ import { Matrix, TimeChart } from '../components/charts'
 import { StackChart, StepChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Rate, Stat } from '../components/ui'
-import { contributionBase, drawdowns, growth, lossFrequency, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
+import { contributionBase, drawdowns, growth, lossFrequency, monthsUnder, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
 import { propertyIds } from '../engine/months'
 import { compact, percent, plain } from '../engine/numbers'
 import { yearPeriods } from '../engine/periods'
@@ -28,7 +28,7 @@ export default function HistoryScreen() {
   const six = rollingVolatility(view, 6), twelve = new Map(rollingVolatility(view, 12).map(v => [v.month, v.value]))
   const riskFree = (plans.find(p => p.id === 'risk') ?? startRiskPlan()).riskFree, sharpe = rollingSharpe(results, riskFree)
   const scores = new Map(monthlyScores(results).map(s => [s.month, s])), pairs = results.flatMap(r => { const s = scores.get(r.month); return s && r.rate !== null ? [{ month: r.month, score: s.score, rate: r.rate }] : [] })
-  const odd = oddMonths(results, percent)
+  const odd = oddMonths(results, percent), under = monthsUnder(view)
   const biggest = Math.max(0.001, ...view.map(r => Math.abs(r.rate ?? 0)))
   return <>
     {header}
@@ -62,6 +62,8 @@ export default function HistoryScreen() {
     <Card title="Zirveden uzaklık, %">
       {low < -1e-9 ? <>
         <TimeChart kind="line" label="Zirveden uzaklık" format={v => plain(v, 1)} height={180} range={[low * 100, 0]} points={view.map(r => ({ label: shortMonth(r.month), value: r.drawdown * 100, tip: <><strong>{r.drawdown < -1e-9 ? percent(r.drawdown) : 'Zirvede'}</strong>{monthName(r.month)}</> }))} />
+        <h3 className="section-title section-gap">Kaç aydır zirvenin altında?</h3>
+        <TimeChart kind="bars" neutral label="Zirvenin altında geçen ay sayısı" format={v => Number.isInteger(v) ? plain(v, 0) : ''} height={150} points={under.map(u => ({ label: shortMonth(u.month), value: u.months, tip: <><strong>{u.months ? `${u.months} aydır altında` : 'Zirvede'}</strong>{monthName(u.month)}</> }))} />
         <div className="table-wrap"><table className="table"><thead><tr><th>Düşüş</th><th className="n">Derinlik</th><th className="n">Zirve altında</th></tr></thead>
           <tbody>{falls.map(f => <tr key={f.bottom}><td><strong>{f.peak ? monthName(f.peak) : 'Kaydın başı'}</strong><small>En dip {monthName(f.bottom)}; {f.recovered ? `${monthName(f.recovered)} ayında toparladı` : 'henüz toparlamadı'}</small></td><td className="n"><Rate value={f.depth} /></td><td className="n">{f.months} ay</td></tr>)}</tbody></table></div>
         <p className="field-hint">Ay kapanışlarına göre; eklenen ve çekilen para sayılmaz.</p></> : <p className="muted">Hiçbir ay önceki zirvenin altında kapanmadı.</p>}

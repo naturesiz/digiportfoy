@@ -48,6 +48,9 @@ export function TodayScreen() {
   const income = transactions.filter(t => t.type === 'income' && t.date.startsWith(today.slice(0, 4))).reduce<number | null>((s, t) => { const f = factor(t, unit); return s === null || f === null ? null : s + (t.quantity * t.price - t.fee) * f }, 0)
   const classes = classResults(view, accounts).filter(c => c.share !== null && c.close > 0)
   const source = growth(view.slice(-1), 'month')[0]!
+  // Son bir iki ayın endeksi daha yayınlanmamış olabilir; o aylar olduğu gibi kalır.
+  const known = view.findLast(r => cpi(r.month))?.month, base = known ? cpi(known)!.value : null
+  const real = (month: string, v: number) => { const at = cpi(month)?.value; return base === null || !known ? null : month > known ? v : at ? v * base / at : null }
   const latest = [...transactions].sort(byDate).slice(-5).reverse()
   return <>
     <PageHeader title="Bugün" subtitle={last ? `${monthName(last.month)} kapanışına göre` : 'Henüz ay kapanışı yok'} />
@@ -71,8 +74,8 @@ export function TodayScreen() {
         {transactions.length > 0 && <Stat label={`${today.slice(0, 4)} temettüsü`} hint={<>Baştan beri <Money value={sum.income} /></>}><Money value={income} /></Stat>}
       </div>
       <Card title="Portföy değeri">
-        <TimeChart kind="line" label="Portföyün ay sonu değeri" format={compact}
-          points={view.map(r => ({ label: shortMonth(r.month), value: r.close, tip: <><strong>{amount(r.close, unit)}</strong>{monthName(r.month)}</> }))} />
+        <TimeChart kind="line" label="Portföyün ay sonu değeri" name="O günün parasıyla" format={compact} others={[{ name: 'Son ayın parasıyla', values: view.map(r => real(r.month, r.close)) }]}
+          points={view.map(r => ({ label: shortMonth(r.month), value: r.close, tip: <><strong>{amount(r.close, unit)}</strong>{real(r.month, r.close) !== null && <>Son ayın parasıyla {amount(real(r.month, r.close)!, unit)}<br /></>}{monthName(r.month)}</> }))} />
       </Card>
       <PlansCard />
       <div className="grid grid-wide">

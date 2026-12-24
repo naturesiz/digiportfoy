@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { monthName, shortMonth, useData, useShow } from '../app/data'
+import { monthName, useData, useShow } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
 import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/PlanForm'
 import { Card, Empty, Stat } from '../components/ui'
@@ -10,7 +10,8 @@ import { compact, plain } from '../engine/numbers'
 import type { RetirementPlan } from '../engine/plans'
 import { housePlan } from '../engine/house'
 import { shiftMonth } from '../engine/months'
-import { lastingYears, reaches, readiness, retireAges, retirement, returnOrder, sensitivities, spendReturnGrid, wealthPath, type Retirement, type RetirementCase } from '../engine/retirement'
+import { lastingYears, reaches, retireAges, retirement, returnOrder, sensitivities, spendReturnGrid, wealthPath, type Retirement, type RetirementCase } from '../engine/retirement'
+import { LifeCard, ReadinessCard } from './LifeCards'
 import { PhasesCard } from './PhasesCard'
 import { InflationAveragesCard, OwnScenarioCard, SegmentsCard, WealthCard } from './WealthCards'
 
@@ -60,7 +61,9 @@ export default function RetirementScreen() {
             ['Bugün emekli olsan gereken', 'Aynı harcamayla', c => show(c.requiredNow)],
           ] as Array<[string, string, (c: RetirementCase) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((c, i) => <td key={i} className="n">{value(c)}</td>)}</tr>)}</tbody>
         </table></div></Card>
+        <ReadinessCard plan={plan} r={r} />
         <WealthCard plan={plan} r={r} />
+        <LifeCard plan={plan} r={r} />
         <OwnScenarioCard key={unit} plan={plan} r={r} />
         {main.contribution !== null && main.contribution > r.contribution && <p className="muted">Orta varsayımda ayda {show(main.contribution - r.contribution)} daha eklersen hedefe ulaşırsın.</p>}
         <Details plan={plan} r={r} paths={paths} />
@@ -87,7 +90,7 @@ function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; path
     [out.month, out.value <= 0 ? 'Para biter' : 'Planın sonu', out.value <= 0 ? 'Orta getiriyle' : `Orta getiriyle ${show(out.value)} kalır`],
   ].filter((e): e is [string, string, string] => e[0]! >= r.month).sort((a, b) => a[0].localeCompare(b[0]))
   const four = r.cases[1].projected * 0.04 / 12
-  const grid = spendReturnGrid(plan, r), ages = retireAges(plan, r), order = returnOrder(plan, r), past = readiness(results, plan, usCpi)
+  const grid = spendReturnGrid(plan, r), ages = retireAges(plan, r), order = returnOrder(plan, r)
   const spends = [0.6, 0.8, 1, 1.2, 1.4, 1.6].map(k => plan.monthlySpend * k)
   const yearly = paths[1]!.map((p, i) => ({ month: p.month, values: paths.map(list => list[i]?.value ?? 0) }))
   return <>
@@ -114,10 +117,6 @@ function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; path
       points={order.early.map((v, i) => ({ label: String(Math.round(monthsBetween(plan.birth, plan.retireAt) / 12) + i), value: convert(v) ?? 0, tip: <><strong>Başta {show(v)}</strong>Sonda {show(order.late[i]!)}<br />Düz {show(order.even[i]!)}<br />Emekliliğin {i}. yılı</> }))}
       others={[{ name: 'Kötü yıllar sonda', values: order.late.map(v => convert(v)) }, { name: 'Her yıl aynı', values: order.even.map(v => convert(v)) }]} />
       <p className="field-hint">Yatayda yaş. Üçünün ortalama getirisi aynı; yalnız %30’luk üç yıllık düşüşün yeri değişiyor. Düşüş başta gelince harcama ucuz satışla karşılanır{order.early.at(-1)! <= 0 && order.even.at(-1)! > 0 ? ' ve para planın sonundan önce biter' : ''}.</p></Card>}
-    {past.length > 2 && <Card title="Hedefe ne kadar yaklaştın?"><TimeChart kind="line" label="Geçmiş aylarda hedefin karşılanan kısmı" name="Hiç eklemesen" format={v => '%' + plain(v, 0)}
-      points={past.map(p => ({ label: shortMonth(p.month), value: (p.coast ?? 0) * 100, tip: <><strong>Hiç eklemesen {ratio(p.coast)}</strong>O gün emekli olsan {ratio(p.now)}<br />{monthName(p.month)}</> }))}
-      others={[{ name: 'O gün emekli olsan', values: past.map(p => p.now === null ? null : p.now * 100) }]} />
-      <p className="field-hint">Bugünkü planına göre, enflasyon düşülmüş. “Hiç eklemesen”, o aydan sonra hiç katkı yapmadan emeklilikte gerekenin ne kadarının hazır olacağıdır.</p></Card>}
     <SegmentsCard plan={plan} r={r} />
     <Card title="Yıl yıl portföy"><details><summary className="link">Tabloyu aç</summary><div className="table-wrap"><table className="table"><thead><tr><th>Yaş</th>{NAMES.map(n => <th key={n} className="n">{n}</th>)}</tr></thead><tbody>
       {yearly.map(y => <tr key={y.month}><td><strong>{ageAt(y.month)}</strong><small>{monthName(y.month)}</small></td>{y.values.map((v, i) => <td key={i} className="n">{v > 0 ? show(v) : 'Bitti'}</td>)}</tr>)}

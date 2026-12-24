@@ -284,9 +284,46 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
   await page.getByRole('button', { name: 'Planlama', exact: true }).click()
   await expect(page.getByLabel('Çalışacağın saat')).toHaveValue('80')
 
+  // Kategoriye dokununca bütün sayfa süzülür.
+  await page.goto('/#/analiz/harcama')
+  const slices = page.getByRole('group', { name: 'Harcamanın dağılımı' }).getByRole('button')
+  const first = await slices.first().innerText()
+  await slices.first().click()
+  await expect(page.getByLabel('Kategori', { exact: true })).toHaveValue(first)
+  await page.getByRole('button', { name: 'Süzgeci kaldır' }).click()
+  await expect(page.getByLabel('Kategori', { exact: true })).toHaveValue('')
+
   await page.goto('/#/analiz/risk')
+  await expect(page.getByRole('heading', { name: 'Bundan sonrası için risk puanı' })).toBeVisible()
+  await page.getByRole('group', { name: 'Düşüş' }).getByRole('button', { name: '%50' }).click()
+  await expect(page.getByText('Portföyün iner')).toBeVisible()
   await page.getByLabel('Kripto, %').fill('50')
   await expect(page.getByText(/hesapta 100’e oranlanır/)).toBeVisible()
+})
+
+test('hedefe yakınlık, ev alınan yol, simülasyon denemesi, ürün sonuçları', async ({ page }) => {
+  await demo(page)
+  await page.goto('/#/analiz/emeklilik')
+  await page.getByRole('button', { name: 'Emekliliğe kadar' }).click()
+  await page.getByRole('button', { name: 'Gereken katkı' }).click()
+  await expect(page.getByRole('group', { name: 'Hedefi tutturmak için gereken aylık katkı' })).toBeVisible()
+  await page.getByRole('button', { name: 'Ev ve borç' }).click()
+  await expect(page.locator('.legend').getByText('Kalan borç')).toBeVisible()
+
+  await page.goto('/#/analiz/simulasyon')
+  await page.getByLabel('Yıllık oynaklık denemesi').fill('900')
+  await expect(page.getByRole('button', { name: 'Yeniden hesapla' })).toBeDisabled()
+  await page.getByLabel('Yıllık oynaklık denemesi').fill('5')
+  await page.getByRole('button', { name: 'Yeniden hesapla' }).click()
+  await expect(page.getByText(/oynaklık %5;/)).toBeVisible()
+  await page.getByRole('button', { name: 'Plana dön' }).click()
+  await expect(page.getByText(/oynaklık %5;/)).toBeHidden()
+
+  await page.goto('/#/varliklar')
+  await page.getByRole('group', { name: 'Sonucun türü' }).getByRole('button', { name: 'Eldeki' }).click()
+  await expect(page.locator('.steps .step').first()).toBeVisible()
+  await page.goto('/#/islemler')
+  await expect(page.getByRole('heading', { name: 'Yıllara göre alış, satış ve temettü' })).toBeVisible()
 })
 
 test('sınıflar ay ay, risk aralıkları, kendi senaryon, yıllara hedef ve tahmin', async ({ page }) => {

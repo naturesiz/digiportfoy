@@ -11,6 +11,7 @@ import { lastChange, type PriceChange } from '../engine/prices'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { accountValues, computePositions, totals, type Position } from '../engine/positions'
 import { bitcoin } from '../engine/world'
+import { ClassesCard, ResultsCard } from './AssetCharts'
 import { LedgerRow } from './LedgerRow'
 
 const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10)
@@ -42,6 +43,7 @@ export default function AssetsScreen() {
     <Card title="Eldeki ürünler">
       {open.length ? <Table positions={open} limit={limit} onSelect={setSelected} /> : <Empty title="Elde ürün yok">İlk alışını İşlemler ekranından yazabilirsin.</Empty>}
     </Card>
+    {positions.length > 1 && <><ClassesCard positions={positions} /><ResultsCard positions={positions} /></>}
     {closed.length > 0 && <Card title="Tamamı satılanlar"><Table positions={closed} onSelect={setSelected} closed /></Card>}
     <Reconcile />
     {pricing && <PriceDialog positions={open} onClose={() => setPricing(false)} />}

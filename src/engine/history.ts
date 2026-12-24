@@ -137,6 +137,30 @@ export function warnings({ results, cash, score, rate, percent, name }: Signals)
   ]
 }
 
+export interface Opening { label: string; state: Warning['state']; text: string; then: string }
+/** Olumlu işaretler ve her birinde ne yapılabileceği. `cash` hemen kullanılabilecek para, `loanRate` ev planındaki aylık faiz. */
+export function openings({ results, score, liquid, loanRate, money, percent }: { results: MonthResult[]; score: number[]; liquid: number; loanRate: number | null; money: (v: number) => string; percent: (v: number) => string }): Opening[] {
+  const last = results.at(-1)
+  if (!last) return []
+  const mean = (list: number[]) => list.reduce((s, v) => s + v, 0) / list.length
+  const spent = results.slice(-12).flatMap(r => r.record.expenses ?? []), need = spent.length ? mean(spent) * 3 : null
+  const extra = growth([last], 'month')[0]!.outside, quarters = score.length >= 6 ? [mean(score.slice(-6, -3)), mean(score.slice(-3))] : null
+  const rule = (label: string, on: boolean | null, text: string, then: string): Opening => ({ label, state: on === null ? 'unknown' : on ? 'ok' : 'warn', text, then })
+  return [
+    rule('Üç aylık gider hazırda', need === null ? null : liquid >= need, need === null ? 'Gider yazılmamış' : `Hazırdaki ${money(liquid)}, üç aylık gider ${money(need)}`, 'Hazırsa peşinat ya da yatırım için ayırdığın payı büyütebilirsin.'),
+    rule('Bu ay dışarıdan para geldi', extra > 1, extra > 1 ? `${money(extra)} geldi` : 'Maaştan artan dışında ekleme yok', 'Önce üç aylık gideri tamamla, kalanı peşinata ayır.'),
+    rule('Piyasa %5’ten fazla geriledi', last.drawdown < -0.05, last.drawdown < -1e-9 ? `Zirveden ${percent(last.drawdown)}` : 'Zirvede', 'Peşinat parasına dokunmadan parça parça alım düşünülebilir.'),
+    rule('Yeni skor iki çeyrektir 6,5’in üstünde', quarters === null ? null : quarters.every(q => q >= 6.5), quarters === null ? 'Altı aylık skor gerekiyor' : `Çeyrek ortalamaları ${quarters.map(q => q.toFixed(1).replace('.', ',')).join(' ve ')}`, 'Gidişat iyi demektir; tek başına daha çok risk almak için neden değildir.'),
+    rule('Aylık kredi faizi %2 ya da altında', loanRate === null ? null : loanRate <= 0.02, loanRate === null ? 'Ev planında faiz yok' : `Ev planındaki faiz %${(loanRate * 100).toFixed(2).replace('.', ',')}`, 'Ev alım tarihi öne gelebilir; Ev sayfasına yeni faizi yazıp bak.'),
+  ]
+}
+
+/** Her ay, zirvenin altında arka arkaya kaçıncı ay olduğu; zirvede 0. */
+export function monthsUnder(results: MonthResult[]) {
+  let months = 0
+  return results.map(r => ({ month: r.month, months: months = r.drawdown < -1e-9 ? months + 1 : 0 }))
+}
+
 export interface OddMonth { month: string; text: string }
 /** Eksik ya da alışılmadık aylar: yazım yanlışı mı, gerçekten böyle miydi diye bakmak için. Yeniden eskiye. */
 export function oddMonths(results: MonthResult[], percent: (v: number) => string): OddMonth[] {

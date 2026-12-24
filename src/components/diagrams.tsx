@@ -17,7 +17,7 @@ export function StepChart({ steps, format }: { steps: Step[]; format: (v: number
     <span className={'num' + (r.kind === 'result' ? r.value >= 0 ? ' up' : ' down' : '')}>{format(r.value, r.kind !== 'total')}</span></div>)}</div>
 }
 
-export interface Dot { x: number; y: number; tip: ReactNode; strong?: boolean }
+export interface Dot { x: number; y: number; tip: ReactNode; strong?: boolean; /** Noktanın yanına yazılır. */ name?: string }
 /** İki ölçünün birlikte gidişi. Dokununca ya da ok tuşlarıyla en yakın nokta okunur. */
 export function ScatterChart({ dots, label, range, xName, yName, format }: { dots: Dot[]; label: string; range: [number, number]; xName: string; yName: string; format: (v: number) => string }) {
   const [ref, width] = useWidth()
@@ -37,6 +37,16 @@ export function ScatterChart({ dots, label, range, xName, yName, format }: { dot
     e.preventDefault(); setActive(i => Math.min(dots.length - 1, Math.max(0, (i ?? (step < 0 ? dots.length : -1)) + step)))
   }
   const dot = active === null ? undefined : dots[active]
+  // Ad noktanın sağına, soluna, üstüne ya da altına yazılır; başka bir ada ya da noktaya değmeyen ilk yer seçilir.
+  const names: Array<{ text: string; x: number; y: number }> = []
+  for (const d of dots) {
+    if (!d.name) continue
+    const wide = d.name.length * 6.4, cx = x(d.x), cy = y(d.y)
+    const free = (n: { x: number; y: number }) => n.x >= left - 4 && n.x + wide <= width && n.y > top - 4 && !names.some(o => o.x < n.x + wide && o.x + o.text.length * 6.4 > n.x && Math.abs(o.y - n.y) < 12)
+      && !dots.some(o => o !== d && x(o.x) > n.x - 7 && x(o.x) < n.x + wide + 7 && Math.abs(y(o.y) + 4 - n.y) < 11)
+    const spot = [{ x: cx + 9, y: cy + 4 }, { x: cx - 9 - wide, y: cy + 4 }, { x: cx - wide / 2, y: cy - 10 }, { x: cx - wide / 2, y: cy + 18 }, { x: cx + 6, y: cy + 18 }, { x: cx + 6, y: cy - 9 }].find(free)
+    if (spot) names.push({ text: d.name, ...spot })
+  }
   return <div ref={ref} className="chart" role="group" aria-label={label} tabIndex={0} onKeyDown={keys} onPointerMove={pick} onPointerDown={pick}
     onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null) }} onBlur={() => setActive(null)}>
     <svg width={width} height={height} aria-hidden>
@@ -44,6 +54,7 @@ export function ScatterChart({ dots, label, range, xName, yName, format }: { dot
       {across.map(v => <text key={v} x={x(v)} y={height - 20} textAnchor="middle">{format(v)}</text>)}
       <text x={left} y={9}>{yName}</text><text x={width - right} y={height - 4} textAnchor="end">{xName}</text>
       {dots.map((d, i) => <circle key={i} cx={x(d.x)} cy={y(d.y)} r={active === i ? 7 : d.strong ? 6 : 4.5} fill={d.strong ? 'var(--c-text)' : 'var(--c-info)'} opacity={active === null || active === i ? 1 : 0.4} stroke="var(--c-surface)" strokeWidth={2} />)}
+      {names.map(n => <text key={n.text} x={n.x} y={n.y}>{n.text}</text>)}
     </svg>
     {dot && <div className="chart-tip" aria-live="polite" style={{ top: Math.max(0, y(dot.y) - 24), ...x(dot.x) > width / 2 ? { right: width - x(dot.x) + 12 } : { left: x(dot.x) + 12 } }}>{dot.tip}</div>}
   </div>

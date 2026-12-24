@@ -8,12 +8,13 @@ import { useAction } from '../components/useAction'
 import { savePlan } from '../db/repo'
 import { nasdaqChange, usdTryVolatility } from '../engine/market'
 import { cashMonths } from '../engine/cashflow'
-import { warnings } from '../engine/history'
+import { openings, warnings } from '../engine/history'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
-import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
+import { classWeights, liraWeights, measuredRisk, monthlyTail, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
 import { CurrencyDaysCard, GaugesCard } from './RiskCards'
+import { CorrelationCard, FormulasCard, ForwardCard, OpeningsCard, RiskReturnCard, SharesCard, ShockCard } from './RiskCharts'
 import { stressTests } from '../engine/stress'
 
 const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
@@ -34,15 +35,19 @@ export default function RiskScreen() {
   const currency: CurrencyRisk = { risk: usdTryVolatility, share: liraWeights(last, accounts, weights) }
   const model = riskModel(plan, weights, currency)
   const measured = measuredRisk(results, plan.riskFree, nasdaqChange), shocks = stressTests(view.at(-1)!, accounts, unit)
-  const signs = warnings({ results, cash: cashMonths(results), score: v6Scores(results).map(s => s.score), rate: m => lira?.end(m) ?? null, percent, name: monthName }).toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
+  const score = v6Scores(results).map(s => s.score), tail = monthlyTail(results), year = results.slice(-12), house = plans.find(p => p.id === 'house')
+  const liquid = (weights.get('Para piyasası') ?? 0) + (weights.get('Nakit') ?? 0), good = openings({ results, score, liquid, loanRate: house?.loanRate ?? null, money: show, percent })
+  const signs = warnings({ results, cash: cashMonths(results), score, rate: m => lira?.end(m) ?? null, percent, name: monthName }).toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
   const missing = model && 'missing' in model ? model.missing : []
   return <>
     {header}
     {!saved && <Notice kind="info">Genel başlangıç varsayımları kullanılıyor. “Varsayımlar”dan kendi beklentini yazabilirsin.</Notice>}
     {missing.length > 0 && <Notice>{missing.join(', ')} için varsayım yok; toplam risk hesaplanamıyor. <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>Varsayım yaz</button></Notice>}
+    <ForwardCard liquid={liquid} />
     <Card title="Erken uyarı"><div className="table-wrap"><table className="table"><tbody>{signs.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.text}</small></td>
       <td className="n"><span className={'badge ' + BADGE[s.state][0]}>{BADGE[s.state][1]}</span></td></tr>)}</tbody></table></div>
       <p className="field-hint">Üstteki işaretlerden biri varsa bakmaya değer; hiçbiri tek başına karar değildir. Oranlar dolar bazında.</p></Card>
+    <OpeningsCard list={good} />
     {model && 'risk' in model && <>
       <div className="grid grid-2">
         <Stat label="Yıllık risk" hint={`Üç yılın ikisinde sonuç, beklentinin en çok ${inText(model.risk)} altında ya da üstünde kalır. Aylık ${inText(model.monthlyRisk)}.`}>{share(model.risk)}</Stat>
@@ -50,12 +55,15 @@ export default function RiskScreen() {
         <Stat label="Kötü bir yılda" hint={`Yirmi yılda bir bundan da kötüsü olur; o zaman ortalama kayıp ${show(model.cvar95 * last.close)}.`}>{model.var95 > 0 ? <Money value={convert(-model.var95 * last.close)} signed /> : 'Kayıp beklenmiyor'}</Stat>
         <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}. Aylık karşılığı ${model.monthlySharpe === null ? '–' : plain(model.monthlySharpe, 2)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
       </div>
+      <SharesCard model={model} total={last.close} />
       <Card title="Risk nereden geliyor?"><div className="table-wrap"><table className="table">
         <thead><tr><th>Sınıf</th><th className="n">Portföydeki pay</th><th className="n">Riskteki pay</th><th className="n">Payına göre</th><th className="n">Verim</th></tr></thead>
         <tbody>{model.parts.map(p => <tr key={p.name}><td><strong>{p.name}</strong></td><td className="n">{share(p.weight)}</td><td className="n">{share(p.contribution)}</td><Tint value={riskMultiple(p)} /><td className="n">{p.efficiency === null ? '–' : plain(p.efficiency, 2)}</td></tr>)}</tbody>
       </table></div>
         <p className="field-hint">Payına göre: riskteki pay ÷ portföydeki pay. 1’in üstündeki sınıf yer kapladığından çok risk taşır (kırmızı), altındaki riski azaltır (yeşil). Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. {model.currencyShare < 0 ? `Dolar kuru bu dağılımda toplam riski ${inText(-model.currencyShare)} azaltıyor` : `Toplam riskin ${inText(model.currencyShare)} kadarı dolar kurundan geliyor`}; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
           {unknown.length > 0 && ` TL payı yazılmamış hesaplar dolar sayıldı: ${unknown.map(a => a.name).join(', ')}.`}</p></Card>
+      <RiskReturnCard plan={plan} model={model} />
+      <CorrelationCard plan={plan} model={model} />
       <GaugesCard model={model} measured={measured} />
       <WeightCard key={last.month + plan.updatedAt} plan={plan} now={model} currency={currency} />
       {model.correlation !== null && <Card title="Hepsi birlikte hareket ederse risk ne olur?">
@@ -68,10 +76,12 @@ export default function RiskScreen() {
     {!model && <Notice kind="error">Korelasyon tablosu kendi içinde tutarsız. “Varsayımlar”dan düzelt.</Notice>}
     {shocks.length > 0 && <Card title="Şunlar olursa bugün ne kaybedersin?"><div className="table-wrap"><table className="table"><tbody>{shocks.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.hint}</small></td>
       <td className="n"><Money value={s.loss} signed /></td><td className="n"><Rate value={s.loss / view.at(-1)!.close} /></td></tr>)}</tbody></table></div></Card>}
+    {model && 'risk' in model && <ShockCard expected={model.expected} contribution={year.reduce((s, r) => s + r.contribution - r.withdrawal, 0) / year.length} />}
     {measured && <Card title={`Gerçekleşen, ${measured.months} ay`}><div className="table-wrap"><table className="table"><tbody>
       {[
         ['Yıllık oynaklık', 'Aylık getirilerin dalgalanması', measured.volatility === null ? '–' : share(measured.volatility)],
         ['En derin düşüş', 'Zirveden, ay kapanışlarına göre', percent(Math.min(...results.map(r => r.drawdown)))],
+        ...tail ? [['Kötü bir ay', `Yirmi ayda bir bundan kötüsü oldu; o ayların ortalaması ${percent(tail.average)}, en kötüsü ${percent(tail.worst)}`, percent(tail.limit)]] : [],
         ['Sortino', 'Son 12 ay; yalnız kötü ayları risk sayar', measured.sortino === null ? '–' : plain(measured.sortino, 2)],
         ['Calmar', 'Yıllık getiri ÷ en derin düşüş', measured.calmar === null ? '–' : plain(measured.calmar, 2)],
         ['Nasdaq’a duyarlılık (beta)', 'Nasdaq %1 oynayınca portföyün ortalama kaç % oynadığı', measured.beta === null ? '–' : plain(measured.beta.value, 2)],
@@ -79,6 +89,7 @@ export default function RiskScreen() {
         ['Bilgi oranı', 'Farkın istikrarı; 0’ın üstü Nasdaq’tan iyi, altı kötü', measured.versus?.ratio == null ? '–' : plain(measured.versus.ratio, 2)],
       ].map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n">{value}</td></tr>)}
     </tbody></table></div></Card>}
+    <FormulasCard />
     {editing && <RiskDialog plan={plan} missing={missing} onClose={() => setEditing(false)} />}
   </>
 }

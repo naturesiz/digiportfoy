@@ -65,9 +65,9 @@ export function TimeChart({ points, kind, label, format, height = 220, range, ot
         {kind === 'line' ? <>
           {bands.length ? bands.map((b, k) => <path key={b.name} d={`${line(b.high)}${b.low.map((_, i) => b.low.length - 1 - i).map(i => `L${x(i)} ${y(b.low[i]!)}`).join('')}Z`} fill="var(--c-info)" opacity={BANDS[k]} />)
             : <path d={`${path}L${x(known)} ${y(max <= 0 ? max : min)}L${x(0)} ${y(max <= 0 ? max : min)}Z`} fill="var(--c-info)" opacity={0.1} />}
-          {marks.map(m => { const end = x(m.index) > width / 2
+          {marks.map((m, k) => { const end = x(m.index) > width / 2, low = marks.slice(0, k).filter(o => Math.abs(x(o.index) - x(m.index)) < 90).length
             return <g key={m.label}><line x1={x(m.index)} x2={x(m.index)} y1={top} y2={height - bottom} stroke="var(--c-text-3)" strokeDasharray="2 3" />
-              <text x={x(m.index) + (end ? -5 : 5)} y={top + 9} textAnchor={end ? 'end' : 'start'}>{m.label}</text></g> })}
+              <text x={x(m.index) + (end ? -5 : 5)} y={top + 9 + low * 14} textAnchor={end ? 'end' : 'start'}>{m.label}</text></g> })}
           {point && <line x1={x(active!)} x2={x(active!)} y1={top} y2={height - bottom} stroke="var(--c-border-strong)" />}
           {drawn.map(o => <path key={o.name} d={line(o.values)} fill="none" stroke="var(--c-text-2)" strokeWidth={1.75} strokeDasharray={o.dash} strokeLinecap="round" />)}
           <path d={path} fill="none" stroke="var(--c-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -111,4 +111,11 @@ export function ShareBars({ items, full }: { items: Array<{ label: string; share
   return <div>{items.map(i => (
     <div className="bar-row" key={i.label}><span>{i.label}</span><span><i style={{ width: `${i.share / max * 100}%` }} /></span><span className="num">{i.text}</span></div>
   ))}</div>
+}
+
+/** Her satırda aynı ölçekte iki çubuk: üstte ilk, altta ikinci ölçü. */
+export function PairBars({ items, names, format }: { items: Array<{ label: string; values: [number, number] }>; names: [string, string]; format: (v: number) => string }) {
+  const max = Math.max(...items.flatMap(i => i.values.map(Math.abs)), 0.0001)
+  return <div className="pairs"><div className="legend">{names.map((n, k) => <span key={n}><i className="swatch" style={{ background: `var(--c-cat-${k + 1})` }} />{n}</span>)}</div>
+    {items.map(i => <div className="pair" key={i.label}><strong>{i.label}</strong><div>{i.values.map((v, k) => <div key={k}><span><i style={{ width: `${Math.max(0, v) / max * 100}%`, background: `var(--c-cat-${k + 1})` }} /></span><span className="num">{format(v)}</span></div>)}</div></div>)}</div>
 }

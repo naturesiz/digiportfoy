@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom'
 import { monthName, useData, useShow } from '../app/data'
 import { TimeChart } from '../components/charts'
 import { AnalysisHeader, PlanDialog, type Spec } from '../components/PlanForm'
-import { Card, Empty, Stat } from '../components/ui'
+import { Card, Empty, Field, Notice, NumberInput, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
 import { histogram, quantile, shareAtLeast, simulate } from '../engine/monteCarlo'
 import { shiftMonth } from '../engine/months'
-import { compact, plain } from '../engine/numbers'
+import { compact, parseInput, plain } from '../engine/numbers'
 import { retirement } from '../engine/retirement'
 import { PhasesCard } from './PhasesCard'
 import { useVolatility } from './useVolatility'
@@ -20,6 +20,14 @@ const SPECS: ReadonlyArray<Spec<'volatility' | 'inflation' | 'paths' | 'seed'>> 
   { key: 'seed', label: 'Rastgelelik başlangıcı', kind: 'number', hint: 'Aynı sayı hep aynı sonucu verir' },
 ]
 const SCENARIOS = ['Temkinli', 'Orta', 'İyimser', 'Risk planım'] as const
+interface Trial { annual: number | null; volatility: number | null; contribution: number | null }
+const NO_TRIAL: Trial = { annual: null, volatility: null, contribution: null }
+const METHOD: Array<[string, string]> = [
+  ['Ne yapılıyor?', 'Portföyün geleceği binlerce kez denenir. Her denemede her ay rastgele bir getiri çekilir, katkı eklenir, emeklilikte harcama düşülür.'],
+  ['Aylık getiri', 'Yıllık ortalama getiri ve oynaklıktan, logaritmik normal dağılımla çekilir: büyüklüğü √12’ye bölünen oynaklık kadar oynar, ortalaması yazılan getiriyi verir.'],
+  ['Kötü %5, orta, iyi %5', 'Denemeler sıralanır. Yirmi denemenin biri kötü çizginin altında, biri iyi çizginin üstünde kalır; orta çizginin iki yanında eşit sayıda deneme vardır.'],
+  ['Neyi göstermez?', 'Ani çöküşlerin gerçekte daha sık ve arka arkaya gelmesini, vergiyi ve kararlarının değişmesini. Sonuç bir söz değil, aralık tahminidir.'],
+]
 const pct = (v: number) => '%' + plain(v * 100, v > 0 && v < 0.01 || v > 0.99 && v < 1 ? 1 : 0)
 const inText = (v: number) => '%' + plain(v * 100, 1)
 
@@ -27,7 +35,7 @@ export default function SimulationScreen() {
   const { results, plans, unit, closeRate } = useData()
   const { show, convert } = useShow()
   const [scenario, setScenario] = useState(1), [nominal, setNominal] = useState(false), [whole, setWhole] = useState(true)
-  const [sample, setSample] = useState<number | null>(null), [editing, setEditing] = useState(false)
+  const [sample, setSample] = useState<number | null>(null), [editing, setEditing] = useState(false), [trial, setTrial] = useState<Trial>(NO_TRIAL)
   const last = results.at(-1), plan = plans.find(p => p.id === 'retirement')
 
   const { own, volatility, expected: nominalReturn } = useVolatility()
@@ -37,17 +45,17 @@ export default function SimulationScreen() {
   const input = useDeferredValue(useMemo(() => {
     const r = plan && retirement(results, plan, usCpi, plans)
     if (!plan || !r) return null
-    const annual = scenario < 3 ? plan.returns[scenario]! : expected ?? plan.returns[1]
+    const annual = trial.annual ?? (scenario < 3 ? plan.returns[scenario]! : expected ?? plan.returns[1])
     const pensionFrom = shiftMonth(plan.birth, plan.pensionAge * 12)
     const months = Math.max(r.months, r.months + Math.round((plan.endAge - Math.max(r.retireAge, r.age)) * 12))
     return {
       plan, r, annual,
       sim: simulate({
-        start: r.portfolio, months, retireAt: r.months, contribution: i => r.contributionAt(shiftMonth(r.month, i)), spend: plan.monthlySpend,
-        pension: i => shiftMonth(r.month, i) >= pensionFrom ? plan.pension : 0, reserve: plan.reserve, annual, volatility, paths: own.paths, seed: own.seed,
+        start: r.portfolio, months, retireAt: r.months, contribution: i => trial.contribution ?? r.contributionAt(shiftMonth(r.month, i)), spend: plan.monthlySpend,
+        pension: i => shiftMonth(r.month, i) >= pensionFrom ? plan.pension : 0, reserve: plan.reserve, annual, volatility: trial.volatility ?? volatility, paths: own.paths, seed: own.seed,
       }),
     }
-  }, [plan, plans, results, scenario, expected, volatility, own.paths, own.seed]))
+  }, [plan, plans, results, scenario, expected, volatility, own.paths, own.seed, trial]))
 
   const header = <AnalysisHeader title="Simülasyon" subtitle={(nominal ? 'O günün parasıyla' : 'Bugünkü parayla') + (unit === 'TRY' && closeRate ? `; 1 dolar ${plain(closeRate, 2)} ₺` : '')}>
     {last && plan && <button className="btn btn-sm btn-secondary" onClick={() => setEditing(true)}>Varsayımlar</button>}</AnalysisHeader>
@@ -63,13 +71,14 @@ export default function SimulationScreen() {
   const paid = sim.at.slice(0, sim.at.indexOf(r.months) + 1).map((m, i) => {
     if (!nominal) return sim.principal[i]!
     let sum = r.portfolio
-    for (let k = 1; k <= m; k++) sum += r.contributionAt(shiftMonth(r.month, k)) * (1 + own.inflation) ** (k / 12)
+    for (let k = 1; k <= m; k++) sum += (trial.contribution ?? r.contributionAt(shiftMonth(r.month, k))) * (1 + own.inflation) ** (k / 12)
     return sum
   })
   const age = (m: number) => Math.floor(r.age + m / 12 + 1e-9)
   const retiredIndex = sim.at.indexOf(r.months), example = sample === null ? null : sim.samples[sample % sim.samples.length]!
   const bars = histogram(sim.retired)
   const levels = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5].map(k => plan.monthlySpend * k)
+  const checks = [0, 36, 72, 108, r.months, sim.at.at(-1)!].filter((v, i, l) => v >= 0 && l.indexOf(v) === i).sort((a, b) => a - b).flatMap(m => { const i = sim.at.findIndex(x => x >= m); return i < 0 ? [] : [{ m: sim.at[i]!, i }] })
   return <>
     {header}
     <div className="controls">
@@ -78,7 +87,7 @@ export default function SimulationScreen() {
     </div>
     <Card title={after ? `Paran ${plan.endAge} yaşına kadar yeter mi?` : 'Emeklilikte ne kadar olur?'}>
       <div className="stat">{after ? `${pct(sim.success)} olasılıkla yeter` : money(sim.p50.at(-1)!, r.months)}</div>
-      <p className="muted">{plain(own.paths)} olası gelecek denendi. Yıllık getiri ortalama {inText(annual)}, oynaklık {inText(volatility)}; {monthName(plan.retireAt)} sonrasında ayda {show(plan.monthlySpend)} harcanıyor.</p>
+      <p className="muted">{plain(own.paths)} olası gelecek denendi. Yıllık getiri ortalama {inText(annual)}, oynaklık {inText(trial.volatility ?? volatility)}; {monthName(plan.retireAt)} sonrasında ayda {show(plan.monthlySpend)} harcanıyor.</p>
     </Card>
     <Card title="Olası yollar" action={r.months > 0 && after && <div className="segmented" role="group" aria-label="Grafiğin aralığı"><button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>Bütün plan</button><button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>Emekliliğe kadar</button></div>}>
       <TimeChart kind="line" label="Portföyün olası yolları" name="Orta sonuç" format={compact} height={280}
@@ -98,6 +107,9 @@ export default function SimulationScreen() {
         points={bars.map((b, i) => ({ label: compact(number(b.from, r.months)) + (i === bars.length - 1 ? '+' : ''), value: b.share * 100, tip: <><strong>{inText(b.share)}</strong>{money(b.from, r.months)}{b.to === Infinity ? ' ve üstü' : ` ile ${money(b.to, r.months)} arası`}</> }))} />
         <p className="field-hint">Yatayda emeklilik ayındaki portföy, dikeyde o aralığa düşen yolların payı. Gereken {money(r.cases[1].required, r.months)}: yolların {pct(shareAtLeast(sim.retired, r.cases[1].required))} kadarı buna ulaşıyor.</p></Card>
     </>}
+    <Card title="Kontrol noktaları"><div className="table-wrap"><table className="table"><thead><tr><th>Ne zaman</th><th className="n">Kötü %5</th><th className="n">Orta</th><th className="n">İyi %5</th></tr></thead>
+      <tbody>{checks.map(({ m, i }) => <tr key={m}><td><strong>{m === 0 ? 'Bugün' : m === r.months ? 'Emeklilik' : m === sim.at.at(-1) ? 'Planın sonu' : `${plain(m / 12, 1)} yıl sonra`}</strong><small>{monthName(shiftMonth(r.month, m))}, {age(m)} yaş</small></td><td className="n">{money(sim.p5[i]!, m)}</td><td className="n">{money(sim.p50[i]!, m)}</td><td className="n">{money(sim.p95[i]!, m)}</td></tr>)}</tbody></table></div>
+      <p className="field-hint">Ay sonundaki portföy gerçekten kötü çizginin altına düşerse planı gözden geçirme zamanıdır.</p></Card>
     {after && <div className="grid grid-wide">
       <Card title="Hangi yaşa kadar yeter?"><TimeChart kind="line" label="Yaşa göre paranın yetme olasılığı" format={v => '%' + plain(v, 0)} range={[0, 100]} height={200}
         points={sim.at.slice(retiredIndex).map((m, i) => { const alive = sim.alive[retiredIndex + i]!; return { label: String(age(m)), value: alive * 100, tip: <><strong>{pct(alive)}</strong>{age(m)} yaşında para bitmemiş</> } })} />
@@ -115,8 +127,25 @@ export default function SimulationScreen() {
       ['Kayıpla kapanan yıl sayısı', `${plain(Math.floor(r.months / 12))} yılda, ortalama; enflasyon düşülünce eksi kalan yıllar`, plain(sim.badYears.average, 1)],
       ['En az bir kayıp yılı', 'Olasılık', pct(sim.badYears.any)], ['Beş ya da daha çok kayıp yılı', 'Olasılık', pct(sim.badYears.five)],
     ]).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n">{value}</td></tr>)}</tbody></table></div></Card>}
+    <TrialCard key={unit} base={{ annual: scenario < 3 ? plan.returns[scenario]! : expected ?? plan.returns[1], volatility, contribution: r.contribution }} onApply={setTrial} active={trial !== NO_TRIAL} />
     <PhasesCard />
+    <Card title="Nasıl hesaplanıyor?"><details><summary className="link">Hesabı göster</summary><div className="table-wrap"><table className="table"><tbody>{METHOD.map(([name, text]) => <tr key={name}><td><strong>{name}</strong><small>{text}</small></td></tr>)}</tbody></table></div></details></Card>
     {editing && <PlanDialog title="Simülasyon varsayımları" specs={SPECS} initial={own} onClose={() => setEditing(false)} note={own.volatility === null ? `Şu an kullanılan oynaklık ${inText(volatility)}. Getiriler emeklilik planından gelir.` : 'Getiriler emeklilik planından gelir.'}
       onSave={v => savePlan({ ...own, ...v as Pick<typeof own, 'volatility' | 'inflation' | 'paths' | 'seed'>, updatedAt: Date.now() })} />}
   </>
+}
+
+/** Planı değiştirmeden simülasyonu başka sayılarla çalıştırır. */
+function TrialCard({ base, onApply, active }: { base: { annual: number; volatility: number; contribution: number }; onApply: (t: Trial) => void; active: boolean }) {
+  const { unit, closeRate } = useData(), { show } = useShow(), [text, setText] = useState({ annual: '', volatility: '', contribution: '' })
+  const read = (key: keyof typeof text, turn: (v: number) => number) => { if (!text[key].trim()) return null; const v = parseInput(text[key]); return v === null ? NaN : turn(v) }
+  const next: Trial = { annual: read('annual', v => v / 100), volatility: read('volatility', v => v / 100), contribution: read('contribution', v => unit === 'TRY' ? v / (closeRate ?? NaN) : v) }
+  const bad = Object.values(next).some(Number.isNaN) || next.annual !== null && Math.abs(next.annual) > 0.5 || next.volatility !== null && (next.volatility < 0 || next.volatility > 3) || next.contribution !== null && next.contribution < 0
+  const field = (key: keyof typeof text, label: string, hint: string) => <Field label={label} hint={hint}>{id => <NumberInput id={id} signed={key === 'annual'} value={text[key]} onChange={v => setText(t => ({ ...t, [key]: v }))} />}</Field>
+  return <Card title="Başka sayılarla dene">
+    <div className="form-grid spaced wide">{field('annual', 'Yıllık getiri, enflasyon düşülmüş, %', `Boşsa ${inText(base.annual)}`)}{field('volatility', 'Yıllık oynaklık denemesi, %', `Boşsa ${inText(base.volatility)}`)}{field('contribution', `Aylık katkı, ${unit === 'TRY' ? '₺' : '$'}`, `Boşsa ${show(base.contribution)}`)}</div>
+    {bad && <Notice kind="error">Getiri −50 ile 50, oynaklık 0 ile 300 arasında olmalı; katkı eksi olamaz.</Notice>}
+    <div className="controls"><button className="btn btn-sm btn-primary" disabled={bad} onClick={() => onApply(Object.values(next).every(v => v === null) ? NO_TRIAL : next)}>Yeniden hesapla</button>
+      {active && <button className="btn btn-sm btn-ghost" onClick={() => { setText({ annual: '', volatility: '', contribution: '' }); onApply(NO_TRIAL) }}>Plana dön</button>}</div>
+    <p className="field-hint">{active ? 'Sayfadaki sonuçlar denediğin sayılarla. ' : ''}Planın değişmez, kayıtlarına dokunmaz.</p></Card>
 }

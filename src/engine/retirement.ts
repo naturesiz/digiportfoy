@@ -247,16 +247,39 @@ export function reaches(plan: RetirementPlan, r: Retirement, limit: number) {
   return null
 }
 
-/** Geçmiş her ay: o günkü portföy, o gün emekli olunsa gerekenin ve hiç eklenmese hedefin ne kadarıydı? */
-export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup) {
+export interface Readiness {
+  month: string
+  /** O gün emekli olunsa, hiç eklenmese ve katkı sürse gerekenin ne kadarı; son 24 ayın ortalama katkısıyla. */
+  now: number | null; coast: number | null; funding: number | null
+  /** Hedefi tam tutturan aylık katkı. */
+  needed: number | null
+}
+const ready = (plan: RetirementPlan, month: string, portfolio: number, contributionAt: (month: string) => number): Readiness => {
+  const c = retirementCase(plan, { month, portfolio, contributionAt }, plan.returns[1])
+  return { month, now: c.requiredNow > 0 ? portfolio / c.requiredNow : null, coast: c.coast, funding: c.ratio, needed: c.contribution }
+}
+
+export interface ReadinessChange { from: string; to: string; total: number; /** Portföyün büyümesinin, kalan sürenin kısalmasının ve katkının değişmesinin payı; toplamları `total`dir. */ portfolio: number; time: number; contribution: number }
+/** Geçmiş her ay, bugünkü plana göre hedefin ne kadarı hazırdı; son ayın değişimi parçalarına ayrılır. */
+export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup): { months: Readiness[]; change: ReadinessChange | null } {
   const last = results.at(-1)
-  if (!last) return []
+  if (!last) return { months: [], change: null }
   let base = last.month
   for (let i = 0; i < 6 && !cpi(base); i++) base = shiftMonth(base, -1)
-  const now = cpi(base)?.value, annual = plan.returns[1]
-  return results.map(r => {
-    const value = now && r.month <= base ? r.close * now / (cpi(r.month)?.value ?? now) : r.close
-    const c = retirementCase(plan, { month: r.month, portfolio: value, contributionAt: () => 0 }, annual)
-    return { month: r.month, now: c.requiredNow > 0 ? value / c.requiredNow : null, coast: c.coast }
+  const now = cpi(base)?.value, real = (month: string, v: number) => now && month <= base ? v * now / (cpi(month)?.value ?? now) : v
+  const list = results.map((r, i) => {
+    const seen = results.slice(Math.max(0, i - 23), i + 1), saving = plan.contribution ?? Math.max(0, seen.reduce((s, x) => s + real(x.month, x.contribution - x.withdrawal), 0) / seen.length)
+    return { month: r.month, value: real(r.month, r.close), saving }
   })
+  const months = list.map(x => ready(plan, x.month, x.value, () => x.saving)), a = list.at(-2), b = list.at(-1)!
+  const at = (month: string, value: number, saving: number) => ready(plan, month, value, () => saving).funding
+  const steps = a && [at(a.month, a.value, a.saving), at(a.month, b.value, a.saving), at(b.month, b.value, a.saving), at(b.month, b.value, b.saving)]
+  const known = steps && steps.every((v): v is number => v !== null) ? steps : null
+  return { months, change: a && known ? { from: a.month, to: b.month, total: known[3]! - known[0]!, portfolio: known[1]! - known[0]!, time: known[2]! - known[1]!, contribution: known[3]! - known[2]! } : null }
+}
+
+/** Bugünden emekliliğe yıl yıl: portföy orta getiriyle büyürken aynı oranlar. */
+export function readinessAhead(plan: RetirementPlan, r: Retirement): Readiness[] {
+  return [{ month: r.month, value: r.portfolio, retired: false }, ...wealthMonths(r, plan, plan.returns[1]).filter((m, i) => !m.retired && ((i + 1) % 12 === 0 || i + 1 === r.months))]
+    .map(m => ready(plan, m.month, m.value, r.contributionAt))
 }

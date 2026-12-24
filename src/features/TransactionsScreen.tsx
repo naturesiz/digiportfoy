@@ -9,10 +9,11 @@ import { rateOn } from '../engine/market'
 import { parseInput, plain, readAs, usd } from '../engine/numbers'
 import { byDate, computePositions } from '../engine/positions'
 import { ASSET_CLASSES, ASSET_TYPES, TX_TYPES, type Account, type Asset, type Transaction, type TxType } from '../engine/types'
+import { TradesCard } from './AssetCharts'
 import { LedgerRow } from './LedgerRow'
 import { TYPE_NAMES } from './typeNames'
 
-const PAGE = 100
+const PAGE = 30
 const CURRENCIES = ['USD', 'TRY', 'EUR', 'GBP']
 /** Birden çok seçenek varsa seçim kullanıcınındır; yanlış hesaba yazılmasın. */
 const only = (list: { id: string }[]) => list.length > 1 ? '' : list[0]?.id ?? 'new'
@@ -41,6 +42,7 @@ export default function TransactionsScreen() {
         : <Empty title={transactions.length ? 'Eşleşen işlem yok' : 'Henüz işlem yok'}>{transactions.length ? 'Aramayı ya da türü değiştir.' : 'Hisse, fon ya da altın alışını tarihi, fiyatı ve o günkü kuruyla yaz.'}</Empty>}
       {list.length > limit && <button className="btn btn-ghost btn-block" onClick={() => setLimit(limit + PAGE)}>Daha fazla göster ({list.length - limit})</button>}
     </Card>
+    <TradesCard transactions={list} />
     {editing && <TransactionForm initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
   </>
 }
