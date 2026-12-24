@@ -5,9 +5,11 @@ import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Field, Money, Notice, NumberInput, Rate, Stat } from '../components/ui'
 import { shiftMonth } from '../engine/months'
 import { compact, parseInput, percent, plain } from '../engine/numbers'
+import { ForecastCard, DepositCard } from './ForecastCards'
 import { euro, fairRates, FIRST_MONTH, goldGram, goldOunce, lastGoldMonth, longUsdTry, monthlyGold, monthRange, OUNCE, rateYears } from '../engine/world'
 
-const SPANS = [['60', 'Son 5 yıl'], ['120', 'Son 10 yıl'], ['', '2003’ten beri']] as const
+const SPANS = [['60', 'Son 5 yıl'], ['120', 'Son 10 yıl'], ['', '1993’ten beri']] as const
+const FIRST_YEAR = Number(FIRST_MONTH.slice(0, 4))
 const validMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)
 
 export default function GoldScreen() {
@@ -28,6 +30,8 @@ export default function GoldScreen() {
     </Card>
     <MonthlyCard key={unit} />
     <FairCard />
+    <ForecastCard />
+    <DepositCard />
   </>
 }
 
@@ -47,7 +51,7 @@ function MonthlyCard() {
       <Field label="Son ay">{id => <input id={id} className="input" type="month" min={FIRST_MONTH} max={lastGoldMonth} value={to} onChange={e => setTo(e.target.value)} />}</Field>
       <Field label={`Her ay, ${unit === 'TRY' ? '₺' : '$'}`}>{id => <NumberInput id={id} value={text} onChange={setText} />}</Field>
     </div>
-    {!ok || !end ? <Notice kind="error">Ocak 2003 ile {monthName(lastGoldMonth)} arasında iki ay ve sıfırdan büyük bir tutar yaz.</Notice> : <>
+    {!ok || !end ? <Notice kind="error">{monthName(FIRST_MONTH)} ile {monthName(lastGoldMonth)} arasında iki ay ve sıfırdan büyük bir tutar yaz.</Notice> : <>
       <div className="grid grid-3">
         <Stat label="Eldeki altın" hint={`Ortalama gramı ${show(end.cost / end.grams)}`}>{plain(end.grams, 1)} gram</Stat>
         <Stat label="Değeri" hint={`Yatırılan ${show(end.cost)}`}>{show(end.value)}</Stat>
@@ -60,12 +64,12 @@ function MonthlyCard() {
 }
 
 function FairCard() {
-  const [from, setFrom] = useState(FIRST_MONTH)
+  const [from, setFrom] = useState('2003-01')
   const list = useMemo(() => fairRates(from), [from]), years = rateYears(list).toReversed(), end = list.at(-1)
   if (!end) return null
   const gap = end.actual / end.fair - 1
   return <Card title="Dolar kuru enflasyona göre nerede olmalıydı?" action={<select className="select" style={{ width: 'auto' }} aria-label="Başlangıç yılı" value={from} onChange={e => setFrom(e.target.value)}>
-    {Array.from({ length: Number(end.month.slice(0, 4)) - 2003 }, (_, i) => `${2003 + i}-01`).map(m => <option key={m} value={m}>{m.slice(0, 4)} başı</option>)}</select>}>
+    {Array.from({ length: Number(end.month.slice(0, 4)) - FIRST_YEAR }, (_, i) => `${FIRST_YEAR + i}-01`).map(m => <option key={m} value={m}>{m.slice(0, 4)} başı</option>)}</select>}>
     <TimeChart kind="line" label="USD/TL ve enflasyona göre kur" name="Gerçek kur" format={v => plain(v, v < 10 ? 1 : 0)} others={[{ name: 'Enflasyona göre', values: list.map(r => r.fair) }]}
       points={list.map(r => ({ label: shortMonth(r.month), value: r.actual, tip: <><strong>{plain(r.actual, 2)}</strong>Enflasyona göre {plain(r.fair, 2)}<br />{monthName(r.month)}</> }))} />
     <p className="field-hint">{monthName(from)} ayındaki kur, Türkiye ile ABD enflasyonunun farkı kadar artsaydı {monthName(end.month)} ayında {plain(end.fair, 2)} olurdu; gerçeği {plain(end.actual, 2)}. Dolar buna göre {gap < 0 ? 'ucuz' : 'pahalı'}, fark {percent(gap)}. Sonuç seçtiğin başlangıç yılına çok bağlıdır; kurun gideceği yeri söylemez.</p>

@@ -86,35 +86,54 @@ export function yearly(results: MonthResult[]) {
   }))
 }
 
-/** Hesapların sınıfına göre ay sonu değeri, ayın ve yılın kârı. */
-export function classResults(results: MonthResult[], accounts: Account[]) {
-  const last = results.at(-1)
+export interface GroupResult { key: string; close: number; month: number; /** Oranın hesaplandığı tutar. */ monthBase: number; monthRate: number | null; year: number; yearRate: number | null }
+/** Satırları verilen anahtarla toplar: son ayın değeri ve kârı, yıl başından beri kâr ve bileşik oran. */
+function groupResults(results: MonthResult[], keyOf: (accountId: string) => string): GroupResult[] {
+  const last = results.at(-1), groups = new Map<string, GroupResult>()
   if (!last) return []
-  const classOf = new Map(accounts.map(a => [a.id, a.assetClass]))
-  const classes = new Map<string, { assetClass: string; close: number; month: number; year: number; yearRate: number | null }>()
   for (const r of results) {
     if (r.month.slice(0, 4) !== last.month.slice(0, 4)) continue
-    const bases = new Map<string, { base: number; result: number }>()
-    for (const row of r.rows) {
-      const assetClass = classOf.get(row.accountId) ?? 'Diğer'
-      const c = classes.get(assetClass) ?? { assetClass, close: 0, month: 0, year: 0, yearRate: 0 }
-      const b = bases.get(assetClass) ?? { base: 0, result: 0 }
-      b.base += row.opening + row.contribution - row.withdrawal + row.transfer
-      b.result += row.result
-      bases.set(assetClass, b)
-      c.year += row.result
-      if (r === last) { c.close += row.close; c.month += row.result }
-      classes.set(assetClass, c)
-    }
-    for (const [name, b] of bases) {
-      const c = classes.get(name)!
-      if (b.base <= 0 && Math.abs(b.result) < 0.005) continue
-      c.yearRate = c.yearRate === null || b.base <= 0 ? null : (1 + c.yearRate) * (1 + b.result / b.base) - 1
+    for (const [key, b] of groupMonth(r, keyOf)) {
+      const g = groups.get(key) ?? { key, close: 0, month: 0, monthBase: 0, monthRate: null, year: 0, yearRate: 0 }
+      g.year += b.result
+      if (r === last) { g.close = b.close; g.month = b.result; g.monthBase = b.base; g.monthRate = b.base > 0 ? b.result / b.base : null }
+      if (b.base > 0 || Math.abs(b.result) >= 0.005) g.yearRate = g.yearRate === null || b.base <= 0 ? null : (1 + g.yearRate) * (1 + b.result / b.base) - 1
+      groups.set(key, g)
     }
   }
-  return [...classes.values()].filter(c => [c.close, c.month, c.year].some(v => Math.abs(v) >= 0.005))
-    .map(c => ({ ...c, share: c.assetClass === PROPERTY || !last.close ? null : c.close / last.close }))
+  return [...groups.values()].filter(c => [c.close, c.month, c.year].some(v => Math.abs(v) >= 0.005))
+}
+function groupMonth(r: MonthResult, keyOf: (accountId: string) => string) {
+  const groups = new Map<string, { base: number; result: number; close: number }>()
+  for (const row of r.rows) {
+    const key = keyOf(row.accountId), g = groups.get(key) ?? { base: 0, result: 0, close: 0 }
+    g.base += row.opening + row.contribution - row.withdrawal + row.transfer; g.result += row.result; g.close += row.close
+    groups.set(key, g)
+  }
+  return groups
+}
+const classFinder = (accounts: Account[]) => { const map = new Map(accounts.map(a => [a.id, a.assetClass])); return (id: string) => map.get(id) ?? 'Diğer' }
+
+/** Hesapların sınıfına göre ay sonu değeri, ayın ve yılın kârı. */
+export function classResults(results: MonthResult[], accounts: Account[]) {
+  const total = results.at(-1)?.close
+  return groupResults(results, classFinder(accounts)).map(({ key, ...g }) => ({ ...g, assetClass: key, share: key === PROPERTY || !total ? null : g.close / total }))
     .sort((a, b) => Number(a.share === null) - Number(b.share === null) || b.close - a.close)
+}
+/** Aynı döküm hesap hesap; mülk en sonda. */
+export function accountResults(results: MonthResult[], accounts: Account[]) {
+  const byId = new Map(accounts.map(a => [a.id, a]))
+  return groupResults(results, id => id).flatMap(({ key, ...g }) => { const account = byId.get(key); return account ? [{ ...g, account }] : [] })
+    .sort((a, b) => Number(a.account.assetClass === PROPERTY) - Number(b.account.assetClass === PROPERTY) || b.close - a.close)
+}
+
+export interface ClassCell { close: number; result: number; rate: number | null }
+/** Son `size` ayda her sınıfın değeri, kârı ve oranı; sınıfın olmadığı ay boştur. Büyükten küçüğe, mülk girmez. */
+export function classMonths(results: MonthResult[], accounts: Account[], size = 12): { months: string[]; rows: Array<{ assetClass: string; cells: Array<ClassCell | null> }> } {
+  const seen = results.slice(-size), byMonth = seen.map(r => groupMonth(r, classFinder(accounts)))
+  const names = [...new Set(byMonth.flatMap(m => [...m.keys()]))].filter(n => n !== PROPERTY)
+  const rows = names.map(assetClass => ({ assetClass, cells: byMonth.map(m => { const g = m.get(assetClass); return g && (g.close || g.result) ? { close: g.close, result: g.result, rate: g.base > 0 ? g.result / g.base : null } : null }) }))
+  return { months: seen.map(r => r.month), rows: rows.filter(r => r.cells.some(Boolean)).sort((a, b) => (b.cells.findLast(Boolean)?.close ?? 0) - (a.cells.findLast(Boolean)?.close ?? 0)) }
 }
 
 /** Portföyün TL'ye bağlı payı; değeri olan bir hesabın payı yazılmamışsa null. */

@@ -12,6 +12,7 @@ import { housePlan } from '../engine/house'
 import { shiftMonth } from '../engine/months'
 import { lastingYears, reaches, readiness, retireAges, retirement, returnOrder, sensitivities, spendReturnGrid, wealthPath, type Retirement, type RetirementCase } from '../engine/retirement'
 import { PhasesCard } from './PhasesCard'
+import { InflationAveragesCard, OwnScenarioCard, SegmentsCard, WealthCard } from './WealthCards'
 
 type Key = Exclude<keyof RetirementPlan, 'id' | 'returns' | 'updatedAt'> | 'low' | 'mid' | 'high'
 const SPECS: ReadonlyArray<Spec<Key>> = [
@@ -30,12 +31,11 @@ const NAMES = ['Temkinli', 'Orta', 'İyimser']
 
 export default function RetirementScreen() {
   const { results, plans, unit, closeRate } = useData()
-  const { show, convert } = useShow()
+  const { show } = useShow()
   const [editing, setEditing] = useState(false)
   const plan = plans.find(p => p.id === 'retirement'), r = plan && retirement(results, plan, usCpi, plans)
   const start = <button className={'btn btn-sm ' + (plan ? 'btn-secondary' : 'btn-primary')} onClick={() => setEditing(true)}>{plan ? 'Planı değiştir' : 'Planı yaz'}</button>
   const paths = plan && r ? plan.returns.map(annual => wealthPath(r, plan, annual)) : null
-  const longest = paths?.toSorted((a, b) => b.length - a.length)[0] ?? []
   const main = r?.cases[1], phased = r && plans.some(p => p.id === 'simulation' && p.phases[0] && p.phases[0].from <= shiftMonth(r.month, 1))
   return <>
     <AnalysisHeader title="Emeklilik" subtitle={unit === 'TRY' && closeRate ? `Bugünkü lirayla, enflasyon düşülmüş; 1 dolar ${plain(closeRate, 2)} ₺` : 'Bugünkü dolarla, enflasyon düşülmüş'}>{results.length > 0 && start}</AnalysisHeader>
@@ -60,11 +60,8 @@ export default function RetirementScreen() {
             ['Bugün emekli olsan gereken', 'Aynı harcamayla', c => show(c.requiredNow)],
           ] as Array<[string, string, (c: RetirementCase) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((c, i) => <td key={i} className="n">{value(c)}</td>)}</tr>)}</tbody>
         </table></div></Card>
-        <Card title="Portföy yıllar içinde"><TimeChart kind="line" label="Orta getiriyle yıl yıl portföy" name="Orta" format={compact}
-          others={[{ name: 'Temkinli', values: longest.map((_, i) => convert(paths[0]![i]?.value ?? NaN) || null) }, { name: 'İyimser', values: longest.map((_, i) => convert(paths[2]![i]?.value ?? NaN) || null) }]}
-          points={longest.map((p, i) => ({ label: p.month.slice(0, 4), value: convert(paths[1]![i]?.value ?? 0) ?? 0, tip: <><strong>{show(paths[1]![i]?.value ?? 0)}</strong>Temkinli {show(paths[0]![i]?.value ?? 0)}<br />İyimser {show(paths[2]![i]?.value ?? 0)}<br />{Math.floor((Number(p.month.slice(0, 4)) - Number(plan.birth.slice(0, 4))) + (p.month.slice(5) < plan.birth.slice(5) ? -1 : 0))} yaş, {monthName(p.month)}</> }))}
-          marks={[{ index: longest.findIndex(p => p.month >= plan.retireAt), label: 'Emeklilik' }].filter(m => m.index > 0)} />
-          <p className="field-hint">{NAMES.map((n, i) => { const end = paths[i]!.at(-1)!; return end.value <= 0 ? `${n}: para ${monthName(end.month)} biter.` : `${n}: ${plan.endAge} yaşında ${show(end.value)} kalır.` }).join(' ')}</p></Card>
+        <WealthCard plan={plan} r={r} />
+        <OwnScenarioCard key={unit} plan={plan} r={r} />
         {main.contribution !== null && main.contribution > r.contribution && <p className="muted">Orta varsayımda ayda {show(main.contribution - r.contribution)} daha eklersen hedefe ulaşırsın.</p>}
         <Details plan={plan} r={r} paths={paths} />
       </>}
@@ -121,9 +118,11 @@ function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; path
       points={past.map(p => ({ label: shortMonth(p.month), value: (p.coast ?? 0) * 100, tip: <><strong>Hiç eklemesen {ratio(p.coast)}</strong>O gün emekli olsan {ratio(p.now)}<br />{monthName(p.month)}</> }))}
       others={[{ name: 'O gün emekli olsan', values: past.map(p => p.now === null ? null : p.now * 100) }]} />
       <p className="field-hint">Bugünkü planına göre, enflasyon düşülmüş. “Hiç eklemesen”, o aydan sonra hiç katkı yapmadan emeklilikte gerekenin ne kadarının hazır olacağıdır.</p></Card>}
+    <SegmentsCard plan={plan} r={r} />
     <Card title="Yıl yıl portföy"><details><summary className="link">Tabloyu aç</summary><div className="table-wrap"><table className="table"><thead><tr><th>Yaş</th>{NAMES.map(n => <th key={n} className="n">{n}</th>)}</tr></thead><tbody>
       {yearly.map(y => <tr key={y.month}><td><strong>{ageAt(y.month)}</strong><small>{monthName(y.month)}</small></td>{y.values.map((v, i) => <td key={i} className="n">{v > 0 ? show(v) : 'Bitti'}</td>)}</tr>)}
     </tbody></table></div></details></Card>
     <PhasesCard />
+    <InflationAveragesCard from={r.month} />
   </>
 }

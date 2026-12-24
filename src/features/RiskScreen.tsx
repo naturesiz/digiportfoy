@@ -12,7 +12,8 @@ import { warnings } from '../engine/history'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
-import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
+import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
+import { CurrencyDaysCard, GaugesCard } from './RiskCards'
 import { stressTests } from '../engine/stress'
 
 const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
@@ -50,11 +51,12 @@ export default function RiskScreen() {
         <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}. Aylık karşılığı ${model.monthlySharpe === null ? '–' : plain(model.monthlySharpe, 2)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
       </div>
       <Card title="Risk nereden geliyor?"><div className="table-wrap"><table className="table">
-        <thead><tr><th>Sınıf</th><th className="n">Portföydeki pay</th><th className="n">Riskteki pay</th><th className="n">Verim</th></tr></thead>
-        <tbody>{model.parts.map(p => <tr key={p.name}><td><strong>{p.name}</strong></td><td className="n">{share(p.weight)}</td><td className="n">{share(p.contribution)}</td><td className="n">{p.efficiency === null ? '–' : plain(p.efficiency, 2)}</td></tr>)}</tbody>
+        <thead><tr><th>Sınıf</th><th className="n">Portföydeki pay</th><th className="n">Riskteki pay</th><th className="n">Payına göre</th><th className="n">Verim</th></tr></thead>
+        <tbody>{model.parts.map(p => <tr key={p.name}><td><strong>{p.name}</strong></td><td className="n">{share(p.weight)}</td><td className="n">{share(p.contribution)}</td><Tint value={riskMultiple(p)} /><td className="n">{p.efficiency === null ? '–' : plain(p.efficiency, 2)}</td></tr>)}</tbody>
       </table></div>
-        <p className="field-hint">Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. {model.currencyShare < 0 ? `Dolar kuru bu dağılımda toplam riski ${inText(-model.currencyShare)} azaltıyor` : `Toplam riskin ${inText(model.currencyShare)} kadarı dolar kurundan geliyor`}; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
+        <p className="field-hint">Payına göre: riskteki pay ÷ portföydeki pay. 1’in üstündeki sınıf yer kapladığından çok risk taşır (kırmızı), altındaki riski azaltır (yeşil). Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. {model.currencyShare < 0 ? `Dolar kuru bu dağılımda toplam riski ${inText(-model.currencyShare)} azaltıyor` : `Toplam riskin ${inText(model.currencyShare)} kadarı dolar kurundan geliyor`}; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
           {unknown.length > 0 && ` TL payı yazılmamış hesaplar dolar sayıldı: ${unknown.map(a => a.name).join(', ')}.`}</p></Card>
+      <GaugesCard model={model} measured={measured} />
       <WeightCard key={last.month + plan.updatedAt} plan={plan} now={model} currency={currency} />
       {model.correlation !== null && <Card title="Hepsi birlikte hareket ederse risk ne olur?">
         <TimeChart kind="line" label="Korelasyona göre yıllık risk" format={v => plain(v, 1)} height={200}
@@ -62,6 +64,7 @@ export default function RiskScreen() {
         <p className="field-hint">Yatayda sınıfların birlikte hareket etme derecesi, dikeyde yıllık risk (%). Bugünkü dağılımın ortalaması {plain(model.correlation, 2)}. 0,3’ün altı iyi dağılmış, 0,7’nin üstü neredeyse tek yatırım gibi davranır.
           {model.diversification !== null && ` Dağıtmanın katkısı ${plain(model.diversification, 2)}: 1 hiç yok, 1,3 ve üstü iyi.`}</p></Card>}
     </>}
+    <CurrencyDaysCard volatility={usdTryVolatility} liraUsd={[...weights].reduce((s, [name, v]) => s + v * (currency.share.get(name) ?? 0), 0)} />
     {!model && <Notice kind="error">Korelasyon tablosu kendi içinde tutarsız. “Varsayımlar”dan düzelt.</Notice>}
     {shocks.length > 0 && <Card title="Şunlar olursa bugün ne kaybedersin?"><div className="table-wrap"><table className="table"><tbody>{shocks.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.hint}</small></td>
       <td className="n"><Money value={s.loss} signed /></td><td className="n"><Rate value={s.loss / view.at(-1)!.close} /></td></tr>)}</tbody></table></div></Card>}
@@ -78,6 +81,13 @@ export default function RiskScreen() {
     </tbody></table></div></Card>}
     {editing && <RiskDialog plan={plan} missing={missing} onClose={() => setEditing(false)} />}
   </>
+}
+
+/** Kat sayısı, rengiyle birlikte: 1 ortada, 0 yeşil, 2 ve üstü kırmızı. */
+function Tint({ value }: { value: number | null }) {
+  if (value === null) return <td className="n">–</td>
+  const t = Math.max(-1, Math.min(1, value - 1))
+  return <td className="n" style={{ background: `color-mix(in srgb, var(--c-${t > 0 ? 'danger' : 'success'}) ${Math.round(4 + Math.abs(t) * 30)}%, var(--c-surface))` }}>{plain(value, 1)} kat</td>
 }
 
 /** Dağılımı değiştirmeyi dener; hiçbir kayda dokunmaz. */

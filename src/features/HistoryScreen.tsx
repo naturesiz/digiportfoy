@@ -4,7 +4,7 @@ import { Matrix, TimeChart } from '../components/charts'
 import { ScatterChart, StepChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Rate, Stat } from '../components/ui'
-import { contributionBase, drawdowns, lossFrequency, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
+import { contributionBase, drawdowns, lossFrequency, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
 import { propertyIds } from '../engine/months'
 import { compact, percent, plain } from '../engine/numbers'
 import { yearPeriods } from '../engine/periods'
@@ -27,6 +27,7 @@ export default function HistoryScreen() {
   const six = rollingVolatility(view, 6), twelve = new Map(rollingVolatility(view, 12).map(v => [v.month, v.value]))
   const riskFree = (plans.find(p => p.id === 'risk') ?? startRiskPlan()).riskFree, sharpe = rollingSharpe(results, riskFree)
   const scores = new Map(monthlyScores(results).map(s => [s.month, s])), pairs = results.flatMap(r => { const s = scores.get(r.month); return s && r.rate !== null ? [{ month: r.month, score: s.score, rate: r.rate }] : [] })
+  const odd = oddMonths(results, percent)
   const biggest = Math.max(0.001, ...view.map(r => Math.abs(r.rate ?? 0)))
   return <>
     {header}
@@ -45,6 +46,9 @@ export default function HistoryScreen() {
         rows={[...MONTHS.map((text, i) => ({ text, cells: years.map(y => { const rate = y.months[i]?.rate ?? null; return { text: rate === null ? '–' : plain(rate * 100, 1) + '%', tone: (rate ?? 0) / biggest } }) })),
           { text: 'Yıl', cells: years.map(y => ({ text: y.total.rate === null ? '–' : plain(y.total.rate * 100, 1) + '%', tone: (y.total.rate ?? 0) / biggest / 3 })) }]} />
     </Card>
+    <Card title="Kontrol edilecek aylar">{odd.length ? <><div className="table-wrap"><table className="table"><tbody>{odd.slice(0, 8).map(o => <tr key={o.month + o.text}><td><strong>{monthName(o.month)}</strong></td><td>{o.text}</td></tr>)}</tbody></table></div>
+      {odd.length > 8 && <details><summary className="link">Öteki {odd.length - 8} kayıt</summary><div className="table-wrap"><table className="table"><tbody>{odd.slice(8).map(o => <tr key={o.month + o.text}><td><strong>{monthName(o.month)}</strong></td><td>{o.text}</td></tr>)}</tbody></table></div></details>}
+      <p className="field-hint">Yanlış oldukları anlamına gelmez; bir kez bakmaya değer.</p></> : <p className="muted">Eksik ya da alışılmadık ay yok.</p>}</Card>
     {often && <Card title="Ne sıklıkta kaybettirdi?"><div className="grid grid-3">
       <Stat label="Kayıpla kapanan ay" hint={`${often.months} ayın yüzde ${plain(often.losses / often.months * 100, 0)} kadarı; arka arkaya en çok ${often.streak}`}>{often.losses}</Stat>
       <Stat label="Kazançlı ayın ortalaması" hint={`${often.months - often.losses} ay`}><Rate value={often.averageGain} /></Stat>

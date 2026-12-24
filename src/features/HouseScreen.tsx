@@ -11,6 +11,7 @@ import { shiftMonth } from '../engine/months'
 import { compact, plain } from '../engine/numbers'
 import { contributionAt } from '../engine/phases'
 import type { HousePlan } from '../engine/plans'
+import { HomePricesCard } from './ForecastCards'
 import { PhasesCard } from './PhasesCard'
 import { useVolatility } from './useVolatility'
 
@@ -146,6 +147,7 @@ export default function HouseScreen() {
       columns={loanGrid.loans.map(l => ({ text: compact(convert(l) ?? 0), current: same(l, plan.loan) }))}
       rows={loanGrid.rates.map((rate, i) => ({ text: '%' + plain(rate * 100, 2), current: same(rate, plan.loanRate), cells: loanGrid.values[i]!.map(v => ({ text: compact(convert(v) ?? 0), tone: tone(v) })) }))} />
       <p className="field-hint">Aylık fark, ilk üç yılın ortalaması.</p></Card>}
+    <HomePricesCard />
     <PhasesCard />
     {dialog}
   </>

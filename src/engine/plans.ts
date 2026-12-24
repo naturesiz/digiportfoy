@@ -51,7 +51,9 @@ export const housePlanSchema = z.object({
 })
 
 /** Yıllık getiri hedefi ve her ay eklenmek istenen tutar, dolar. */
-export const goalPlanSchema = z.object({ id: z.literal('goal'), yearReturn: rate.min(0), monthlySaving: money, updatedAt: num })
+export const goalPlanSchema = z.object({ id: z.literal('goal'), yearReturn: rate.min(0), monthlySaving: money,
+  /** Genel hedeften farklı yılların getirisi, yıla göre. */
+  yearRates: z.record(z.string().regex(/^\d{4}$/), rate.min(-0.9)).optional(), updatedAt: num })
 
 /** Simülasyonun varsayımları ve bütün ileriye dönük hesapların kullandığı katkı evreleri. */
 export const simulationPlanSchema = z.object({

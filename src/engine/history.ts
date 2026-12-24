@@ -122,3 +122,19 @@ export function warnings({ results, cash, score, rate, percent, name }: Signals)
     rule('Dolar üç ayda %20’den fazla oynadı', move === null ? null : Math.abs(move) > 0.2, move === null ? 'Üç ay önceki kur yok' : `Üç ayda ${percent(move)}`),
   ]
 }
+
+export interface OddMonth { month: string; text: string }
+/** Eksik ya da alışılmadık aylar: yazım yanlışı mı, gerçekten böyle miydi diye bakmak için. Yeniden eskiye. */
+export function oddMonths(results: MonthResult[], percent: (v: number) => string): OddMonth[] {
+  const rates = results.flatMap(r => r.rate ?? []), mean = rates.reduce((a, b) => a + b, 0) / Math.max(1, rates.length)
+  const sd = rates.length > 11 ? Math.sqrt(rates.reduce((s, v) => s + (v - mean) ** 2, 0) / (rates.length - 1)) : Infinity
+  return results.flatMap((r, i) => {
+    const { salary, expenses } = r.record, list: string[] = [...new Set(r.issues)]
+    if (salary === null || expenses === null) list.push(salary === expenses ? 'Maaş ve gider yazılmamış' : salary === null ? 'Maaş yazılmamış' : 'Gider yazılmamış')
+    else if (expenses > salary) list.push('Gider maaşı aşmış')
+    const before = results.slice(Math.max(0, i - 12), i).flatMap(x => x.record.expenses ?? []).sort((a, b) => a - b), middle = before[before.length >> 1]
+    if (expenses !== null && middle && before.length >= 6 && expenses > middle * 1.75) list.push('Gider, önceki 12 ayın ortasının çok üstünde')
+    if (r.rate !== null && Math.abs(r.rate - mean) > 2.5 * sd) list.push(`Getiri ${percent(r.rate)}, öteki aylardan çok farklı`)
+    return list.map(text => ({ month: r.month, text }))
+  }).reverse()
+}

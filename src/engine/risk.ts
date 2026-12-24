@@ -152,3 +152,25 @@ export function measuredRisk(results: MonthResult[], riskFree: number, market: (
     versus: pairs.length >= 12 ? { monthly: gap, ratio: gapSpread > 0 ? gap / gapSpread * Math.sqrt(12) : null } : null,
   }
 }
+
+export type GaugeState = 'good' | 'fair' | 'poor'
+export interface Gauge { label: string; range: string; value: number; percent?: boolean; state: GaugeState }
+const higher = (v: number, fair: number, good: number): GaugeState => v >= good ? 'good' : v >= fair ? 'fair' : 'poor'
+const within = (v: number, low: number, high: number, slack: number): GaugeState => v >= low && v <= high ? 'good' : v >= low - slack && v <= high + slack ? 'fair' : 'poor'
+/** Göstergelerin iyi aralıkları. Ölçülemeyen gösterge listeye girmez. */
+export function gauges(model: RiskModel, measured: MeasuredRisk | null): Gauge[] {
+  const list: Gauge[] = [
+    { label: 'Beklenen yıllık getiri', range: 'İyi: %8 ve üstü. Zayıf: %4’ün altı', value: model.expected, percent: true, state: higher(model.expected, 0.04, 0.08) },
+    { label: 'Yıllık risk', range: 'İyi: %10’a kadar. Zayıf: %18’in üstü', value: model.risk, percent: true, state: model.risk <= 0.1 ? 'good' : model.risk <= 0.18 ? 'fair' : 'poor' },
+  ]
+  if (model.sharpe !== null) list.push({ label: 'Riskin karşılığı (Sharpe)', range: 'İyi: 0,5 ve üstü. Zayıf: 0,3’ün altı', value: model.sharpe, state: higher(model.sharpe, 0.3, 0.5) })
+  if (model.correlation !== null) list.push({ label: 'Ortalama korelasyon', range: 'İyi: 0,4’e kadar. Zayıf: 0,7’nin üstü', value: model.correlation, state: model.correlation <= 0.4 ? 'good' : model.correlation <= 0.7 ? 'fair' : 'poor' })
+  if (model.diversification !== null) list.push({ label: 'Dağıtmanın katkısı', range: 'İyi: 1,3 ve üstü. Zayıf: 1,1’in altı', value: model.diversification, state: higher(model.diversification, 1.1, 1.3) })
+  if (measured?.beta) list.push({ label: 'Nasdaq’a duyarlılık (beta)', range: 'İyi: 0,6 ile 1,2 arası; altı piyasadan bağımsız, üstü daha sert', value: measured.beta.value, state: within(measured.beta.value, 0.6, 1.2, 0.4) })
+  if (measured?.versus?.ratio != null) list.push({ label: 'Nasdaq’a göre bilgi oranı', range: 'İyi: 0 ve üstü. Zayıf: −0,3’ün altı', value: measured.versus.ratio, state: higher(measured.versus.ratio, -0.3, 0) })
+  return list
+}
+/** Sınıfın riskteki payı portföydeki payının kaç katı? 1’in üstü, yer kapladığından çok risk taşır. */
+export const riskMultiple = (p: { weight: number; contribution: number }) => p.weight > 0 ? p.contribution / p.weight : null
+/** Kurun `days` iş gününde beklenen oynaması; yılda 252 iş günü. */
+export const currencyDays = (annual: number, days: number) => annual * Math.sqrt(days / 252)

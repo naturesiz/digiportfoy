@@ -38,6 +38,8 @@ export const assetSchema = z.object({
   /** 1 USD kaç birim `currency` eder. USD için 1. */
   priceFx: positive,
   priceDate: isoDate.nullable(),
+  /** Bundan önce yazılan fiyat ve günü, `currency` cinsinden. */
+  previous: z.object({ price: nonNegative, date: isoDate }).nullable().optional(),
   updatedAt: num,
 })
 

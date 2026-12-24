@@ -107,19 +107,55 @@ export function retirement(results: MonthResult[], plan: RetirementPlan, cpi: Cp
   }
 }
 
-/** Yıl yıl portföy: emekliliğe kadar katkıyla büyür, sonra harcama düşer. Sıfırda durur. */
-export function wealthPath(r: Retirement, plan: RetirementPlan, annual: number) {
+export interface WealthMonth { month: string; open: number; gain: number; /** Eklenen artı, çekilen eksi. */ flow: number; value: number; retired: boolean }
+/** Ay ay portföy: emekliliğe kadar katkıyla büyür, sonra harcama düşer. Para bitince durur. */
+export function wealthMonths(r: Retirement, plan: RetirementPlan, annual: number): WealthMonth[] {
   const rate = monthlyRate(annual), pensionFrom = shiftMonth(plan.birth, plan.pensionAge * 12)
-  const total = Math.max(0, plan.endAge * 12 - monthsBetween(plan.birth, r.month))
-  const points = [{ month: r.month, value: r.portfolio, retired: r.months === 0 }]
-  let value = r.portfolio
+  const total = Math.max(0, plan.endAge * 12 - monthsBetween(plan.birth, r.month)), list: WealthMonth[] = []
+  let open = r.portfolio
   for (let i = 1; i <= total; i++) {
-    const month = shiftMonth(r.month, i), retired = i > r.months
-    value = value * (1 + rate) + (retired ? -Math.max(0, plan.monthlySpend - (month >= pensionFrom ? plan.pension : 0)) : r.contributionAt(month))
-    if (value <= 0) { points.push({ month, value: 0, retired }); break }
-    if (i % 12 === 0 || i === total) points.push({ month, value, retired })
+    const month = shiftMonth(r.month, i), retired = i > r.months, gain = open * rate
+    const wanted = retired ? -Math.max(0, plan.monthlySpend - (month >= pensionFrom ? plan.pension : 0)) : r.contributionAt(month)
+    const value = Math.max(0, open + gain + wanted)
+    list.push({ month, open, gain, flow: value - open - gain, value, retired })
+    if (value <= 0) break
+    open = value
   }
-  return points
+  return list
+}
+
+/** Yıl yıl portföy: ay ay hesabın bugünü, her on ikinci ayı ve sonu. */
+export function wealthPath(r: Retirement, plan: RetirementPlan, annual: number) {
+  const months = wealthMonths(r, plan, annual)
+  return [{ month: r.month, value: r.portfolio, retired: r.months === 0 }, ...months.filter((_, i) => (i + 1) % 12 === 0 || i === months.length - 1).map(({ month, value, retired }) => ({ month, value, retired }))]
+}
+
+export interface Growth { month: string; start: number; added: number; gained: number }
+/** Portföy `limit` tutarına ulaştığında bugünkü paranın, eklenenin ve getirinin payı; emekliliğe kadar ulaşmıyorsa null. */
+export function growthTo(months: WealthMonth[], limit: number): Growth | null {
+  const at = months.findIndex(m => m.value >= limit), first = months[0]
+  if (at < 0 || !first || first.open >= limit || months[at]!.retired) return null
+  const seen = months.slice(0, at + 1)
+  return { month: seen.at(-1)!.month, start: first.open, added: seen.reduce((s, m) => s + m.flow, 0), gained: seen.reduce((s, m) => s + m.gain, 0) }
+}
+
+export interface Segment { name: string; from: string; to: string; months: number; open: number; flow: number; gain: number; close: number }
+/** Planın bölümleri: katkı evreleri, emeklilik ve emekli maaşı. Her sınırda yeni bölüm başlar. */
+export function segments(months: WealthMonth[], plan: RetirementPlan, phases: Array<{ from: string; name: string }> = []): Segment[] {
+  const first = months[0]
+  if (!first) return []
+  const pensionFrom = shiftMonth(plan.birth, plan.pensionAge * 12), retire = months.find(m => m.retired)?.month
+  const marks = [
+    { from: first.month, name: phases.findLast(p => p.from <= first.month)?.name || (first.retired ? 'Emeklilik' : 'Birikim') },
+    ...phases.filter(p => p.from > first.month && (!retire || p.from < retire)).map(p => ({ from: p.from, name: p.name || 'Yeni evre' })),
+    ...retire && retire > first.month ? [{ from: retire, name: 'Emeklilik' }] : [],
+    ...plan.pension > 0 && retire && pensionFrom > retire ? [{ from: pensionFrom, name: 'Emekli maaşıyla' }] : [],
+  ]
+  return marks.flatMap((mark, i) => {
+    const seen = months.filter(m => m.month >= mark.from && (!marks[i + 1] || m.month < marks[i + 1]!.from))
+    return seen.length ? [{ name: mark.name, from: seen[0]!.month, to: seen.at(-1)!.month, months: seen.length, open: seen[0]!.open, close: seen.at(-1)!.value,
+      flow: seen.reduce((s, m) => s + m.flow, 0), gain: seen.reduce((s, m) => s + m.gain, 0) }] : []
+  })
 }
 
 /** Emeklilikte `start` tutarı, verilen aylık harcamayla kaç yıl dayanır? Planın sonuna yetiyorsa null. */

@@ -121,3 +121,12 @@ export function resilience(input: ResilienceInput): Resilience[] {
   }
   return [run('Her şey aynı giderse', false, false, 0), run('Maaş kesilirse', true, false, 0), run('Piyasa düşerse', false, true, 0), run('Hepsi birlikte', true, true, input.extra)]
 }
+
+/** Giderin bir önceki aya göre artışı; aradaki ay eksikse boş. */
+export const expenseGrowth = (list: CashMonth[]) => list.map((m, i) => { const before = list[i - 1]; return before && before.expenses > 0 ? m.expenses / before.expenses - 1 : null })
+export interface Bucket { from: number; to: number; count: number }
+/** Net marjın (maaştan artan ve yatırımdan gelen ÷ maaş) aylara dağılımı, yüzde yirmilik dilimlerde. Uçtaki dilimler açıktır. */
+export function marginBuckets(list: CashMonth[]): Bucket[] {
+  const margins = list.flatMap(m => m.margin ?? []), edges = [-Infinity, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1, Infinity]
+  return edges.slice(1).map((to, i) => ({ from: edges[i]!, to, count: margins.filter(v => v >= edges[i]! && v < to).length }))
+}

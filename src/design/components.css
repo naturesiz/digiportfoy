@@ -229,7 +229,9 @@
 .chart-tip { position: absolute; top: 0; pointer-events: none; background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); padding: var(--space-2) var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
 .chart-tip strong { display: block; font-size: var(--text-sm); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding-top: var(--space-2); font-size: var(--text-xs); color: var(--c-text-2); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend span, .legend button { display: inline-flex; align-items: center; gap: 6px; }
+.legend button { min-height: 28px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.legend button[aria-pressed='false'] { opacity: 0.45; text-decoration: line-through; }
 .matrix { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .matrix th { padding: var(--space-2); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--c-text-3); text-align: center; white-space: nowrap; }
 .matrix th:first-child { text-align: left; white-space: normal; padding-left: 0; position: sticky; left: 0; background: var(--c-surface); }

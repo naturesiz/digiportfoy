@@ -3,7 +3,7 @@ import { amount, monthName, shortMonth, useData } from '../app/data'
 import { ShareBars, TimeChart } from '../components/charts'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Money, Stat } from '../components/ui'
-import { cashMonths, cashSummary, moving, TARGETS, type CashSummary } from '../engine/cashflow'
+import { cashMonths, cashSummary, expenseGrowth, marginBuckets, moving, TARGETS, type CashSummary } from '../engine/cashflow'
 import { compact, plain } from '../engine/numbers'
 import { monthlyScores, type MonthScore } from '../engine/score'
 import { V6, v6Scores } from '../engine/scoreV6'
@@ -45,6 +45,8 @@ export default function ScoreScreen() {
   // Oranlar her iki para biriminde aynı kalsın diye dolardan, tutarlar seçilen para biriminden gelir.
   const chosen = shown.length ? shown : cash, months = new Set(chosen.map(m => m.month))
   const summary = cashSummary(inUsd.filter(m => months.has(m.month)), results)!, sums = cashSummary(chosen, view)!
+  const growth = expenseGrowth(inUsd), smooth = growth.map((_, i) => { const w = growth.slice(Math.max(0, i - 2), i + 1); return w.length === 3 && w.every(v => v !== null) ? w.reduce<number>((s, v) => s + v!, 0) / 3 : null })
+  const trend = inUsd.flatMap((m, i) => smooth[i] === null ? [] : [{ month: m.month, value: smooth[i]! }]), buckets = marginBuckets(inUsd)
   const byMonth = new Map(scores.map(s => [s.month, s])), skipped = results.length - cash.length
   return <>
     {header}
@@ -69,6 +71,15 @@ export default function ScoreScreen() {
       others={[{ name: 'Maaşın %42’si', values: cash.map(m => m.salary * TARGETS.expenseShare) }, { name: 'Giderin 6 ay ortalaması', values: cash.map(m => m.average) }]}
       points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
       <p className="field-hint">{cash.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {cash.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
+    {trend.length > 1 && <Card title="Gider artışı ve skor">
+      <TimeChart kind="bars" label="Giderin aylık artışı, 3 ay ortalaması" format={v => plain(v, 0) + '%'} height={160} neutral
+        points={trend.map(t => ({ label: shortMonth(t.month), value: t.value * 100, tip: <><strong>{plain(t.value * 100, 1)}%</strong>Skor {plain(byMonth.get(t.month)?.score ?? 0, 1)}<br />{monthName(t.month)}</> }))} />
+      <TimeChart kind="line" label="Skor, 3 ay ortalaması" format={v => plain(v, 1)} height={160} range={[0, 10]}
+        points={trend.map(t => { const i = scores.findIndex(s => s.month === t.month), w = scores.slice(Math.max(0, i - 2), i + 1), v = w.reduce((s, x) => s + x.score, 0) / Math.max(1, w.length); return { label: shortMonth(t.month), value: v, tip: <><strong>{plain(v, 1)}</strong>{monthName(t.month)}</> } })} />
+      <p className="field-hint">Üstte giderin aylık artışı, altta skor; ikisi de son üç ayın ortalaması. Gider artışı dolar bazında.</p></Card>}
+    <Card title="Net marj aylara nasıl dağılıyor?"><TimeChart kind="bars" neutral label="Net marj dağılımı" format={v => plain(v, 1)} height={180}
+      points={buckets.map(b => { const text = b.from === -Infinity ? '−%40 altı' : b.to === Infinity ? '%100 üstü' : `%${plain(b.from * 100, 0)} ile %${plain(b.to * 100, 0)}`; return { label: b.from === -Infinity ? '< −40' : b.to === Infinity ? '100+' : plain(b.from * 100, 0), value: b.count, tip: <><strong>{b.count} ay</strong>{text}</> } })} />
+      <p className="field-hint">Yatayda net marj (%), dikeyde ay sayısı. Net marj, maaştan artan ile yatırım getirisinin maaşa oranıdır.</p></Card>
     <Card title="Baştan beri biriken ve harcanan"><TimeChart kind="line" label="Maaştan biriken toplam" name="Maaştan biriken" format={compact}
       others={[{ name: 'Harcanan', values: cash.map(m => m.totalSpent) }, { name: 'Yatırımla birlikte biriken', values: total }]}
       points={cash.map((m, i) => ({ label: shortMonth(m.month), value: m.totalSaved, tip: <><strong>{show(m.totalSaved)}</strong>Harcanan {show(m.totalSpent)}<br />Yatırımla {show(total[i]!)}<br />{monthName(m.month)}</> }))} />

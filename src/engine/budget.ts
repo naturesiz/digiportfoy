@@ -88,6 +88,22 @@ function cardTotal(expenses: ExpenseMonth[], month: string) {
 export const linkedTo = (item: BudgetItem, month: string, s: Pick<BudgetSources, 'expenses' | 'loans' | 'instalment'>) =>
   item.source === 'card' && cardTotal(s.expenses, month) !== null ? 'card' : item.source === 'loan' && s.loans.some(l => s.instalment(l, month) > 0) ? 'loan' : null
 
+/** Kayıtlar yeniden eskiye. */
+export const byNewest = (a: BudgetEntry, b: BudgetEntry) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt || b.id.localeCompare(a.id, 'en', { numeric: true })
+/** Her kayıttan sonra kalan: ilk kayıttan beri gelir − gider − birikim. */
+export function runningBalance(entries: BudgetEntry[], items: BudgetItem[], convert: Convert) {
+  const byId = new Map(items.map(i => [i.id, i])), after = new Map<string, number>()
+  let balance = 0
+  for (const e of entries.toSorted(byNewest).toReversed()) {
+    const item = byId.get(e.itemId)
+    if (item) balance += convert(e.amount, item.currency, e.month) * (item.kind === 'income' ? 1 : -1)
+    after.set(e.id, balance)
+  }
+  return { after, balance }
+}
+/** Plan ile gerçekleşen, yığılmış üç parça: planın içinde kalan, plandan artan ve planı aşan. */
+export const planParts = (plan: number, actual: number): [number, number, number] => [Math.max(0, Math.min(plan, actual)), Math.max(0, plan - actual), Math.max(0, actual - plan)]
+
 /** Gelir ayın bu gününde ya da sonrasında geldiyse sonraki ayın bütçesine yazılır. */
 export const budgetMonthOf = (date: string, kind: BudgetKind, lateDay: number | null) =>
   kind === 'income' && lateDay !== null && Number(date.slice(8, 10)) >= lateDay ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7)

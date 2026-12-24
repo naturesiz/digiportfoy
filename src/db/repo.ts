@@ -1,6 +1,7 @@
 import { db } from './db'
 import type { ImportPlan } from '../engine/importer'
 import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema, mergeBudget, type BudgetData, type BudgetEntry, type BudgetItem, type BudgetMonth } from '../engine/budget'
+import { withPrevious } from '../engine/prices'
 import { planTransfer, type TransferFile } from '../engine/transfer'
 import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from '../engine/types'
@@ -24,14 +25,19 @@ export const saveAccount = (a: Account) => db.transaction('rw', all(), async () 
   if (same) throw new Error('Bu adda bir hesap var.')
   await db.accounts.put(a); await changed()
 })
-export const saveAsset = (a: Asset) => db.transaction('rw', all(), async () => { await db.assets.put(assetSchema.parse(a)); await changed() })
+/** Ürünleri yazar; fiyatı değişenin eski fiyatı önceki fiyat olarak kalır. */
+async function putAssets(assets: Asset[]) {
+  const old = await db.assets.bulkGet(assets.map(a => a.id))
+  await db.assets.bulkPut(assets.map((a, i) => assetSchema.parse(withPrevious(a, old[i]))))
+}
+export const saveAsset = (a: Asset) => db.transaction('rw', all(), async () => { await putAssets([a]); await changed() })
 export const saveMonth = (m: Month, assets: Asset[] = []) => db.transaction('rw', all(), async () => {
   await db.months.put(monthSchema.parse(m))
-  await db.assets.bulkPut(assets.map(a => assetSchema.parse(a)))
+  await putAssets(assets)
   await db.meta.delete('draft:' + m.month); await changed()
 })
 export const savePrices = (assets: Asset[], usdTry: number | null) => db.transaction('rw', all(), async () => {
-  await db.assets.bulkPut(assets.map(a => assetSchema.parse(a)))
+  await putAssets(assets)
   if (usdTry !== null) await db.meta.put({ key: 'usdTry', value: usdTry })
   await changed()
 })

@@ -8,18 +8,18 @@ type Series = Readonly<Record<string, number>>
 const gold = market.gold as Series, sp500 = market.sp500 as Series, eurUsd = market.eurUsd as Series, oldRates = market.usdTry as Series, oldUs = market.usCpi as Series, oldTr = market.trCpi as Series
 /** Bir ons kaç gram. */
 export const OUNCE = 31.1034768
-export const FIRST_MONTH = '2003-01'
+export const FIRST_MONTH = '1993-01'
 export const lastGoldMonth = Object.keys(gold).at(-1)!
 
 /** Bir ons altının ay ortalaması, dolar. */
 export const goldOunce = (month: string) => gold[month] ?? null
 /** Bir euro kaç dolar, ay sonu. */
 export const euro = (month: string) => eurUsd[month] ?? null
-/** 2003'ten beri aylık ortalama USD/TL; eski yıllar FRED, 2020'den sonrası TCMB. */
+/** 1993'ten beri aylık ortalama USD/TL; eski yıllar FRED, 2020'den sonrası TCMB. */
 export const longUsdTry = (month: string) => usdTryRates[month]?.average ?? oldRates[month] ?? null
 export const longUsCpi = (month: string) => usCpi(month)?.value ?? oldUs[month] ?? null
 const joint = '2019-12', step = oldTr[joint]! / trCpi(joint)!.value
-/** 2003'ten beri TÜFE; iki seri Aralık 2019'da aynı değere oturtulur. */
+/** 1993'ten beri TÜFE; iki seri Aralık 2019'da aynı değere oturtulur. */
 export function longTrCpi(month: string) {
   if (month <= joint) return oldTr[month] ?? null
   const now = trCpi(month)
@@ -68,6 +68,38 @@ export interface RateYear { year: string; month: string; turkey: number | null; 
 /** Her yılın son yayınlanan ayı. Enflasyon bir yıl öncesine göredir. */
 export function rateYears(list: FairRate[]): RateYear[] {
   const years = new Map(list.map(r => [r.month.slice(0, 4), r]))
-  const yearly = (value: (m: string) => number | null, month: string) => { const now = value(month), before = value(shiftMonth(month, -12)); return now && before ? now / before - 1 : null }
-  return [...years].map(([year, r]) => ({ year, ...r, turkey: yearly(longTrCpi, r.month), america: yearly(longUsCpi, r.month), balance: (market.currentAccount as Series)[year] ?? null }))
+  return [...years].map(([year, r]) => ({ year, ...r, turkey: yearlyRise(longTrCpi, r.month), america: yearlyRise(longUsCpi, r.month), balance: (market.currentAccount as Series)[year] ?? null }))
+}
+
+export interface Fit { slope: number; at: (x: number) => number }
+/** En küçük kareler doğrusu; x, ilk değerden bu yana geçen adım. */
+export function linearFit(values: number[]): Fit | null {
+  const n = values.length
+  if (n < 2) return null
+  const mx = (n - 1) / 2, my = values.reduce((a, b) => a + b, 0) / n
+  const slope = values.reduce((s, v, i) => s + (i - mx) * (v - my), 0) / values.reduce((s, _, i) => s + (i - mx) ** 2, 0)
+  return { slope, at: x => my + slope * (x - mx) }
+}
+/** Bir yıl öncesine göre fiyat artışı. */
+export function yearlyRise(value: (month: string) => number | null, month: string) { const now = value(month), before = value(shiftMonth(month, -12)); return now && before ? now / before - 1 : null }
+/** Son yayınlanan TÜFE ayı. */
+export const lastTrMonth = Object.keys(usdTryRates).sort().findLast(m => trCpi(m) && !trCpi(m)!.estimated)!
+
+export interface BreakEven { days: number; gain: number; rate: number; rise: number }
+/** Mevduatın vade sonunda doların önünde kalması için kurun aşmaması gereken yer. Faiz basittir, stopaj faizden kesilir. */
+export function depositBreakEven(annual: number, tax: number, usdTry: number, days: number): BreakEven {
+  const gain = annual * days / 365 * (1 - tax)
+  return { days, gain, rate: usdTry * (1 + gain), rise: gain }
+}
+
+const homes = market.homes as Record<'turkey' | 'turkeyReal' | 'america', Series>
+export const lastHomeQuarter = Object.keys(homes.turkey).sort().at(-1)!, firstHomeQuarter = Object.keys(homes.turkey).sort()[0]!
+export interface HomeGrowth { years: number; nominal: number; real: number; usd: number; america: number | null; americaReal: number | null }
+/** Türkiye ve ABD ev fiyatlarının yıllık ortalama artışı. Dolar karşılığı, çeyreğin son ayının ortalama kuruyladır. */
+export function homeGrowth(years: number): HomeGrowth | null {
+  const from = shiftMonth(lastHomeQuarter, -12 * years), pace = (a: number | null | undefined, b: number | null | undefined) => a && b ? (b / a) ** (1 / years) - 1 : null
+  const nominal = pace(homes.turkey[from], homes.turkey[lastHomeQuarter]), real = pace(homes.turkeyReal[from], homes.turkeyReal[lastHomeQuarter]), rate = pace(longUsdTry(from), longUsdTry(lastHomeQuarter))
+  if (nominal === null || real === null || rate === null) return null
+  const america = pace(homes.america[from], homes.america[lastHomeQuarter]), prices = pace(longUsCpi(from), longUsCpi(lastHomeQuarter))
+  return { years, nominal, real, usd: (1 + nominal) / (1 + rate) - 1, america, americaReal: america === null || prices === null ? null : (1 + america) / (1 + prices) - 1 }
 }

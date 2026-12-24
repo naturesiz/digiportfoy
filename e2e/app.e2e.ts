@@ -18,7 +18,7 @@ test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
   }
-  for (const name of ['Bütçe', 'Skor', 'Risk', 'Emeklilik', 'Simülasyon', 'Ev', 'Kredi', 'Harcama']) {
+  for (const name of ['Bütçe', 'Skor', 'Risk', 'Emeklilik', 'Simülasyon', 'Ev', 'Kredi', 'Altın ve kur', 'Harcama']) {
     await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
     await expect(page.locator('.empty')).toHaveCount(0)
@@ -234,6 +234,59 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
   await page.goto('/#/analiz/risk')
   await page.getByLabel('Kripto, %').fill('50')
   await expect(page.getByText(/hesapta 100’e oranlanır/)).toBeVisible()
+})
+
+test('sınıflar ay ay, risk aralıkları, kendi senaryon, yıllara hedef ve tahmin', async ({ page }) => {
+  await demo(page)
+  await page.goto('/#/analiz')
+  await expect(page.getByRole('heading', { name: /^Hesaplar, / })).toBeVisible()
+  const table = page.getByRole('group', { name: 'Tabloda gösterilen' })
+  await table.getByRole('button', { name: 'Kâr' }).click()
+  await expect(table.getByRole('button', { name: 'Kâr' })).toHaveAttribute('aria-pressed', 'true')
+  const active = page.getByRole('group', { name: 'Aktif yönettiğin sınıflar' }).getByRole('button').first()
+  await active.click()
+  await expect(active).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Yılların getirisi' }).click()
+  const field = page.getByRole('dialog').getByRole('textbox').first()
+  await field.fill('25')
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText('Ayrıca yazdın')).toBeVisible()
+  // Genel hedef değişince yıla yazılan kalır.
+  await page.getByRole('button', { name: 'Hedefi değiştir' }).click()
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Ayrıca yazdın')).toBeVisible()
+
+  await page.goto('/#/analiz/risk')
+  await expect(page.getByRole('heading', { name: 'Göstergeler iyi aralıkta mı?' })).toBeVisible()
+  await page.getByLabel('Gün sayısı').fill('0')
+  await expect(page.getByRole('alert')).toBeVisible()
+
+  await page.goto('/#/analiz/emeklilik')
+  await page.getByLabel('Yıllık getiri denemesi, %').fill('-10')
+  await expect(page.getByText('Para bu ay biter')).toBeVisible()
+  await page.getByRole('button', { name: 'Plana dön' }).click()
+  await page.getByRole('button', { name: 'O günün parası' }).click()
+  await expect(page.getByText('O günün parasıyla; getiri enflasyonu da içerir.')).toBeVisible()
+  await page.getByLabel('Ay ay gösterilen yıl').selectOption({ index: 2 })
+  await expect(page.getByRole('group', { name: 'Seçilen yılın ayları' }).getByRole('row')).toHaveCount(13)
+
+  await page.goto('/#/analiz/altin')
+  await page.getByRole('group', { name: 'Tahmin edilen' }).getByRole('button', { name: 'TL enflasyonu' }).click()
+  await expect(page.getByText(/düz çizgisi uzatılırsa/)).toBeVisible()
+  await page.getByLabel('Yıllık mevduat faizi, %').fill('36,5')
+  await page.getByLabel('Stopaj, %').fill('0')
+  await page.getByLabel('Bugünkü USD/TL').fill('100')
+  await expect(page.getByRole('row', { name: /^365 gün/ })).toContainText('136,5')
+
+  // Karşılaştırma çizgisi adına dokununca gizlenir.
+  await page.goto('/#/analiz/butce')
+  const line = page.locator('.legend').getByRole('button', { name: 'Planlanan gider' })
+  await line.click()
+  await expect(line).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('group', { name: 'Grafikteki tür' }).getByRole('button', { name: 'Gelir' }).click()
+  await page.getByRole('button', { name: 'Yıl', exact: true }).click()
+  await expect(page.getByText(/^Ayda ortalama/).first()).toBeVisible()
 })
 
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {

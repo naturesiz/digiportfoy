@@ -76,3 +76,35 @@ export function ScatterChart({ dots, label, range, xName, yName, format }: { dot
     {dot && <div className="chart-tip" aria-live="polite" style={{ top: Math.max(0, y(dot.y) - 24), ...x(dot.x) > width / 2 ? { right: width - x(dot.x) + 12 } : { left: x(dot.x) + 12 } }}>{dot.tip}</div>}
   </div>
 }
+
+export interface Stack { label: string; parts: number[]; tip: ReactNode }
+/** Parçaları üst üste yığılan sütunlar; artılar sıfırın üstünde, eksiler altında. `colors` renk değişkeni adlarıdır. */
+export function StackChart({ columns, names, colors, label, format, height = 220 }: { columns: Stack[]; names: string[]; colors?: string[]; label: string; format: (v: number) => string; height?: number }) {
+  const [ref, width] = useWidth()
+  const [active, setActive] = useState<number | null>(null)
+  const sum = (c: Stack, sign: 1 | -1) => c.parts.reduce((s, v) => v * sign > 0 ? s + v : s, 0)
+  const scale = ticks(Math.min(0, ...columns.map(c => sum(c, -1))), Math.max(0, ...columns.map(c => sum(c, 1)))), min = scale[0]!, max = scale.at(-1)!
+  const left = 52, bottom = 22, top = 8, right = 8, slot = (width - left - right) / Math.max(1, columns.length), bar = Math.min(28, Math.max(3, slot - 3))
+  const x = (i: number) => left + slot * (i + 0.5), y = (v: number) => top + (max - v) / (max - min || 1) * (height - top - bottom), every = Math.ceil(56 / slot)
+  const paint = (k: number) => `var(--c-${colors?.[k] ?? 'cat-' + (k + 1)})`, point = active === null ? undefined : columns[active]
+  const pick = (e: PointerEvent<HTMLDivElement>) => { const box = e.currentTarget.getBoundingClientRect(); setActive(Math.min(columns.length - 1, Math.max(0, Math.floor((e.clientX - box.left - left) / slot)))) }
+  const keys = (e: KeyboardEvent) => { const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (step) { e.preventDefault(); setActive(i => Math.min(columns.length - 1, Math.max(0, (i ?? columns.length - (step < 0 ? 0 : 1)) + step))) } }
+  return <div ref={ref} className="chart" role="group" aria-label={label} tabIndex={0} onKeyDown={keys} onPointerMove={pick} onPointerDown={pick} onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null) }} onBlur={() => setActive(null)}>
+    <svg width={width} height={height} aria-hidden>
+      {scale.map(v => <g key={v}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke={v === 0 ? 'var(--c-border-strong)' : 'var(--c-border)'} /><text x={left - 8} y={y(v) + 4} textAnchor="end">{format(v)}</text></g>)}
+      {columns.map((c, i) => {
+        let up = 0, down = 0
+        return <g key={c.label} opacity={active === null || active === i ? 1 : 0.45}>{c.parts.map((v, k) => {
+          if (!v) return null
+          const from = v > 0 ? up : down, to = from + v
+          if (v > 0) up = to; else down = to
+          // Parçalar arasında yüzey rengi ince bir boşluk kalır.
+          const y0 = Math.min(y(from), y(to)), h = Math.abs(y(from) - y(to))
+          return <rect key={k} x={x(i) - bar / 2} y={y0} width={bar} height={Math.max(0.5, h - (h > 3 ? 1.5 : 0))} rx={h > 4 ? 1.5 : 0} fill={paint(k)} />
+        })}</g> })}
+      {columns.map((c, i) => (columns.length - 1 - i) % every === 0 && <text key={c.label} x={x(i)} y={height - 4} textAnchor="middle">{c.label}</text>)}
+    </svg>
+    {point && <div className="chart-tip" aria-live="polite" style={x(active!) > width / 2 ? { right: width - x(active!) + 12 } : { left: x(active!) + 12 }}>{point.tip}</div>}
+    <div className="legend">{names.map((n, k) => <span key={n}><i className="swatch" style={{ background: paint(k) }} />{n}</span>)}</div>
+  </div>
+}

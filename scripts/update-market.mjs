@@ -1,8 +1,8 @@
-// Altın, S&P 500, euro ve 2003'ten beri kur ile fiyat endekslerini yeniler: node scripts/update-market.mjs
+// Altın, S&P 500, euro ve 1993'ten beri kur, fiyat endeksleri ve ev fiyatlarını yeniler: node scripts/update-market.mjs
 // Bitmemiş ay alınmaz. Bir kaynak eksik ya da inandırıcı olmayan değer verirse dosyaya dokunulmaz.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
-const FIRST = '2003-01', file = new URL('../src/data/market.json', import.meta.url)
+const FIRST = '1993-01', file = new URL('../src/data/market.json', import.meta.url)
 const known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 const current = new Date().toISOString().slice(0, 7)
 const get = async url => {
@@ -26,21 +26,30 @@ function check(name, months, limit, least) {
   return Object.fromEntries(keys.map(k => [k, months[k]]))
 }
 const byMonth = (list, digits) => Object.fromEntries(list.map(([day, v]) => [day.slice(0, 7), Number(v.toFixed(digits))]))
+/** Çeyrek, son ayıyla yazılır. */
+const quarters = list => Object.fromEntries(list.map(([day, v]) => [day.slice(0, 5) + String(Number(day.slice(5, 7)) + 2).padStart(2, '0'), Number(v.toFixed(3))]))
 
-const [goldRows, spRows, euroRows, rateRows, usRows, trRows, balance] = await Promise.all([
+const [goldRows, spRows, euroRows, rateRows, usRows, trRows, balance, trHomes, trHomesReal, usHomes] = await Promise.all([
   rows('https://raw.githubusercontent.com/datasets/gold-prices/main/data/monthly.csv', /^\d{4}-\d{2}$/), fred('SP500'), fred('DEXUSEU'), fred('CCUSMA02TRM618N'), fred('CPIAUCNS'), fred('TURCPIALLMINMEI'),
-  get('https://api.worldbank.org/v2/country/TUR/indicator/BN.CAB.XOKA.GD.ZS?format=json&per_page=100&date=2003:2100').then(r => r.json()),
+  get('https://api.worldbank.org/v2/country/TUR/indicator/BN.CAB.XOKA.GD.ZS?format=json&per_page=100&date=1993:2100').then(r => r.json())
+    .then(body => Object.fromEntries(body[1].filter(r => r.value !== null).map(r => [r.date, Number(r.value.toFixed(1))]).sort()))
+    // Yılda bir değişir; Dünya Bankası yanıt vermezse eldeki yıllar kalır.
+    .catch(e => { if (!known.currentAccount) throw e; console.warn('Cari denge alınamadı: ' + e.message); return known.currentAccount }),
+  fred('QTRN628BIS'), fred('QTRR628BIS'), fred('QUSN628BIS'),
 ])
 // FRED yalnız son on yılın S&P 500 değerlerini verir; eskiler dosyada kalır.
 const sp500 = check('S&P 500', { ...known.sp500, ...byMonth(spRows, 2) }, 0.4, 100)
 // 2020'den sonrası TCMB'den, 2015'ten sonraki ABD endeksi cpi.json'dan okunur.
 const until = (list, end) => list.filter(([day]) => day.slice(0, 7) <= end)
 const data = {
-  source: 'Altın: Dünya Bankası aylık ortalama, ons/dolar (datasets/gold-prices). S&P 500, EUR/USD, eski USD/TL ve fiyat endeksleri: FRED. Cari denge, GSYH %: Dünya Bankası',
-  gold: check('Altın', byMonth(goldRows, 2), 0.4, 270), sp500, eurUsd: check('Euro', byMonth(euroRows, 4), 0.2, 270),
-  usdTry: check('USD/TL', byMonth(until(rateRows, '2019-12'), 5), 0.4, 204),
-  usCpi: check('ABD endeksi', byMonth(until(usRows, '2015-01'), 3), 0.05, 145), trCpi: check('Türkiye endeksi', byMonth(until(trRows, '2019-12'), 5), 0.1, 204),
-  currentAccount: Object.fromEntries(balance[1].filter(r => r.value !== null).map(r => [r.date, Number(r.value.toFixed(1))]).sort()),
+  source: 'Altın: Dünya Bankası aylık ortalama, ons/dolar (datasets/gold-prices). S&P 500, EUR/USD, eski USD/TL ve fiyat endeksleri: FRED. Ev fiyatları: BIS (FRED). Cari denge, GSYH %: Dünya Bankası',
+  gold: check('Altın', byMonth(goldRows, 2), 0.4, 390), sp500, eurUsd: check('Euro', byMonth(euroRows, 4), 0.2, 270),
+  usdTry: check('USD/TL', byMonth(until(rateRows, '2019-12'), 7), 0.7, 324),
+  usCpi: check('ABD endeksi', byMonth(until(usRows, '2015-01'), 3), 0.05, 265), trCpi: check('Türkiye endeksi', byMonth(until(trRows, '2019-12'), 7), 0.3, 324),
+  homes: {
+    turkey: check('Türkiye ev fiyatları', quarters(trHomes), 0.4, 60), turkeyReal: check('Türkiye reel ev fiyatları', quarters(trHomesReal), 0.3, 60), america: check('ABD ev fiyatları', quarters(usHomes), 0.1, 130),
+  },
+  currentAccount: balance,
 }
 writeFileSync(file, JSON.stringify(data, null, 1) + '\n')
 console.log('Son altın ayı: ' + Object.keys(data.gold).at(-1))

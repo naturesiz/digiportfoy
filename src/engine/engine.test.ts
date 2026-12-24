@@ -154,7 +154,7 @@ describe('mülk ve sınıflar', () => {
     expect(results[1]).toMatchObject({ open: 200, close: 150, withdrawal: 50, contribution: 0, result: 0, property: 550 })
   })
   it('sınıf kârını yalnız o yıl için toplar', () => {
-    expect(classResults(results, accounts)).toEqual([
+    expect(classResults(results, accounts)).toMatchObject([
       { assetClass: 'Emtia', close: 90, month: -10, year: -10, yearRate: expect.closeTo(-0.1), share: 0.6 }, { assetClass: 'ETF', close: 60, month: 10, year: 10, yearRate: expect.closeTo(0.2), share: 0.4 },
       { assetClass: 'Mülk', close: 550, month: 0, year: 0, yearRate: 0, share: null },
     ])

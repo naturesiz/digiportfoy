@@ -11,6 +11,9 @@ import { classResults, currencySplit, shiftMonth, yearly } from '../engine/month
 import { yearPeriods } from '../engine/periods'
 import { rollingXirr } from '../engine/history'
 import { rollingYear } from '../engine/performance'
+import { moving } from '../engine/cashflow'
+import { AccountsCard, ActiveCard, ClassMonthsCard, NetWorthCard } from './GroupsCard'
+import { GoalYearsCard } from './GoalYearsCard'
 import { ReturnsCard } from './ReturnsCard'
 import { VersusCard } from './VersusCard'
 import { compact, percent, plain } from '../engine/numbers'
@@ -67,7 +70,7 @@ export default function AnalysisScreen() {
         <Stat label="En kötü ay" hint={monthName(best.at(-1)!.month)}><Rate value={best.at(-1)!.rate} /></Stat>
         <Stat label="En derin düşüş" hint="Aylık kapanışlara göre, zirveden"><Rate value={Math.min(...results.map(r => r.drawdown))} /></Stat>
       </div>
-      <Card title="Aylık getiri, %"><TimeChart kind="bars" label="Aylık getiri oranı" format={v => plain(v, 1)}
+      <Card title="Aylık getiri, %"><TimeChart kind="bars" label="Aylık getiri oranı" format={v => plain(v, 1)} others={rated.length > 12 ? [{ name: '12 ay ortalaması', values: moving(rated.map(r => r.rate! * 100), 12) }] : []}
         points={rated.map(r => ({ label: shortMonth(r.month), value: r.rate! * 100, tip: <><strong>{percent(r.rate)}</strong>{signedAmount(r.result, unit)}<br />{monthName(r.month)}</> }))} /></Card>
       {rolling.length > 1 && <Card title="Geriye dönük 12 ayın getirisi, %"><TimeChart kind="line" label="Her ayın sonunda son 12 ayın getirisi" name="Katkılar hariç" format={v => plain(v, 1)}
         others={[{ name: 'Paranın getirisi (XIRR)', values: rolling.map(r => { const v = money.get(r.month) ?? null; return v === null ? null : v * 100 }) }]}
@@ -90,10 +93,14 @@ export default function AnalysisScreen() {
     </table></div>
       {split ? <ShareBars full={1} items={[['Dolar ve diğer döviz', split.foreign], ['TL', split.tl], ['Altın ve emtia', split.commodity]].map(([label, share]) => ({ label: label as string, share: Math.max(0, share as number), text: plain((share as number) * 100, 1) + '%' }))} /> : <p className="field-hint">TL, döviz ve emtia paylarını görmek için Ayarlar’da her hesabın TL payını yaz.</p>}
       {prices === null && <p className="field-hint">{monthName(last.month)} enflasyonu henüz yayınlanmadığı için son sütun boş.</p>}</Card>}
+    {goalPlan && inUsd.length > 0 && <GoalYearsCard last={inUsd.at(-1)!} plan={goalPlan} />}
+    {last && <AccountsCard results={seen} cpi={cpi} />}
+    <ClassMonthsCard results={seen} />
+    {last && <div className="grid grid-wide"><NetWorthCard last={last} /><ActiveCard groups={groups} /></div>}
     {classes.length > 0 && <Card title="Eldeki ürünlerin dağılımı"><ShareBars items={classes} /></Card>}
     {picked && inClass.length > 0 && <Card title="Sınıfın içindeki ürünler" action={<select className="select" style={{ width: 'auto' }} aria-label="Sınıf" value={picked} onChange={e => setStock(e.target.value)}>{classes.map(c => <option key={c.label}>{c.label}</option>)}</select>}>
       <ShareBars items={inClass.map(p => ({ label: p.asset.ticker, share: classTotal ? p.value! / classTotal : 0, text: `${plain(classTotal ? p.value! / classTotal * 100 : 0, 1)}% · ${amount(p.value!, unit)}` }))} /></Card>}
     {editing && <PlanDialog title="Hedef" specs={GOAL} initial={goalPlan ?? {}} note="Plan ilk ay kapanışından başlar; her ay getiri işler, birikim eklenir." onClose={() => setEditing(false)}
-      onSave={v => savePlan({ id: 'goal', ...v, updatedAt: Date.now() })} />}
+      onSave={v => savePlan({ ...goalPlan, id: 'goal', ...v, updatedAt: Date.now() })} />}
   </>
 }
