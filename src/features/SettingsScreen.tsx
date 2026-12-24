@@ -7,7 +7,7 @@ import { Card, Confirm, Dialog, Field, Notice, NumberInput, PageHeader } from '.
 import { useAction } from '../components/useAction'
 import { createBackup, MIN_PASSWORD, openBackup } from '../db/backup'
 import { db } from '../db/db'
-import { applyImport, clearAll, deleteAccount, readAll, replaceAll, saveAccount, setMeta, type Data } from '../db/repo'
+import { applyImport, clearAll, deleteAccount, lastLoad, readAll, replaceAll, saveAccount, setMeta, undoLastLoad, type Data } from '../db/repo'
 import { buildImport, type ImportKind, type ImportOptions } from '../engine/importer'
 import { parseInput, plain } from '../engine/numbers'
 import { ASSET_CLASSES, type Account } from '../engine/types'
@@ -19,10 +19,11 @@ const PREVIEW = import.meta.env.MODE === 'onizleme'
 export default function SettingsScreen() {
   const { meta } = useData()
   const linked = useLiveQuery(() => db.sync.count()) === 1
-  const [open, setOpen] = useState<'import' | 'transfer' | 'backup' | 'restore' | 'clear' | null>(null)
+  const [open, setOpen] = useState<'import' | 'transfer' | 'backup' | 'restore' | 'clear' | 'undo' | null>(null)
   const theme = meta.get('theme') ?? 'system'
   const backupAt = Number(meta.get('backupAt') ?? 0)
   const demo = meta.get('demo') === true
+  const loaded = lastLoad(meta)
   const close = () => setOpen(null)
   return <>
     <PageHeader title="Ayarlar" subtitle={linked ? 'Verilerin cihazlarında durur, dışarı yalnız şifreli çıkar' : 'Verilerin yalnız bu cihazda durur'} />
@@ -33,6 +34,8 @@ export default function SettingsScreen() {
     <SyncCard />
     <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">Numbers aktarımı<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil.' : 'Numbers ve bütçe dosyalarından hazırlanan tek dosya'}</span></span>
       <button className="btn btn-primary btn-sm" disabled={demo} onClick={() => setOpen('transfer')}>Dosya aç</button></div>
+      {loaded !== null && <div className="list-row"><span className="grow">Son yüklemeyi geri al<span className="subtle" style={{ display: 'block' }}>{dateName(localToday(new Date(loaded)))} günü yüklenen dosya</span></span>
+        <button className="btn btn-secondary btn-sm" onClick={() => setOpen('undo')}>Geri al</button></div>}
       <div className="list-row"><span className="grow">CSV dosyasından içe aktar<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil; gerçek kayıtlar örnekle karışmasın.' : 'Aylık tablo, varlık listesi ya da işlemler'}</span></span>
       <button className="btn btn-secondary btn-sm" disabled={demo} onClick={() => setOpen('import')}>İçe aktar</button></div></div></Card>
     <Accounts />
@@ -44,6 +47,7 @@ export default function SettingsScreen() {
     {open === 'transfer' && <TransferDialog onClose={close} />}
     {open === 'backup' && <BackupDialog onClose={close} />}
     {open === 'restore' && <RestoreDialog onClose={close} />}
+    {open === 'undo' && <Confirm title="Son yükleme geri alınsın mı?" action="Geri al" onClose={close} onConfirm={async () => { await undoLastLoad(); toast('Yüklemeden önceki kayıtlara dönüldü') }}>Kayıtların dosyayı yüklemeden önceki hâline döner. Yüklemeden sonra yazdıkların ve düzelttiklerin kalır.</Confirm>}
     {open === 'clear' && <Confirm title="Bütün kayıtlar silinsin mi?" action="Hepsini sil" onClose={close} onConfirm={async () => { await clearAll(); toast('Kayıtlar silindi') }}>{linked ? 'Kayıtlar yalnız bu cihazdan silinir ve eşitleme bağlantısı kesilir; diğer cihazlar etkilenmez.' : 'Bu işlem geri alınamaz. Önce yedek almanı öneririm.'}</Confirm>}
   </>
 }

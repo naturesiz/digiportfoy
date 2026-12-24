@@ -36,7 +36,7 @@ export interface TransferPlan {
   kept: Record<Table, number>
 }
 
-const keyOf = (r: Row) => r.month ?? r.id!
+const keyOf = (r: Row) => r.id ?? r.month!
 /** Aktarımla gelmiş ve sonradan değiştirilmemiş kayıt. */
 const imported = (table: Table, r: Row) => r.updatedAt > 0 && r.updatedAt % DAY === 0 && (table === 'months' || table === 'plans' || table === 'expenses' || r.id!.startsWith(PREFIX))
 
@@ -90,14 +90,15 @@ function withoutTwins(file: TransferFile, existing: TransferData) {
   return { data: { ...file, accounts, assets, transactions, months }, twins }
 }
 
-export function planTransfer(file: TransferFile, existing: TransferData): TransferPlan {
+/** `take`: elle düzeltilmiş olsa da dosyadaki hâli alınacak aylar. */
+export function planTransfer(file: TransferFile, existing: TransferData, take: ReadonlySet<string> = new Set()): TransferPlan {
   const put = empty<Row[]>(() => []), remove = empty<string[]>(() => []), kept = empty(() => 0), left = empty<Row[]>(() => [])
   const { data, twins } = withoutTwins(file, existing)
   for (const t of TABLES) {
     const incoming = new Map((data[t] as Row[]).map(r => [keyOf(r), r]))
     for (const r of existing[t] as Row[]) {
       const key = keyOf(r)
-      if (!imported(t, r)) { if (incoming.delete(key)) kept[t]++; left[t].push(r) }
+      if (!imported(t, r) && !(t === 'months' && take.has(key) && incoming.has(key))) { if (incoming.delete(key)) kept[t]++; left[t].push(r) }
       else if (!incoming.has(key)) remove[t].push(key)
     }
     put[t] = [...incoming.values()]

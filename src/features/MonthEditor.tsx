@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { dateName, monthName, useData } from '../app/data'
 import { useRates } from '../app/rates'
 import { toast } from '../app/toast'
+import { NumbersCheckCard } from './NumbersCheckCard'
 import { useBudget } from './useBudget'
 import { PriceList } from '../components/PriceList'
 import { Card, Confirm, Empty, Field, Money, Notice, NumberInput, PageHeader, Rate } from '../components/ui'
@@ -205,6 +206,7 @@ function Editor({ month }: { month: string }) {
       <Field label="Gider" hint={<>{fromBudget('expense', form.expenses, expenses => edit({ expenses }))}{preview.salary !== null && <> Maaş − net katkı: {plain(preview.salary - result.contribution + result.withdrawal, 0)} $</>}</>}>{id => <NumberInput id={id} value={form.expenses} onChange={expenses => edit({ expenses })} />}</Field>
       <Field label="Not">{id => <input id={id} className="input" maxLength={500} value={form.note} onChange={e => edit({ note: e.target.value })} />}</Field>
     </div></Card>
+    {!missing.length && preview.rows.length > 0 && <NumbersCheckCard month={month} result={result} />}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions">
       {saved && <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => setDeleting(true)}>Ayı sil</button>}

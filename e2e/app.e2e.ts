@@ -64,8 +64,16 @@ test('alış yazılır, ay kapatılır, kâr hem dolar hem TL çıkar', async ({
   await page.waitForTimeout(500)
   await page.reload()
   await expect(page.getByLabel('Kasa ay sonu değeri')).toHaveValue('1.050,5')
+  // Numbers'taki toplamlarla denetim: önce fark, sonra tutuyor.
+  await page.getByLabel('Numbers: Ay sonu toplamı').fill('1.050')
+  await page.getByLabel('Numbers: Net birikim').fill('900')
+  await expect(page.getByText('Uygulamada 1.000 $, fark +100 $')).toBeVisible()
+  await expect(page.getByText('bir hesapta katkı ya da çekim iki yerde farklı')).toBeVisible()
+  await page.getByLabel('Numbers: Net birikim').fill('1.000')
+  await expect(page.getByText('Yazdığın toplamlar tutuyor.')).toBeVisible()
   await page.getByRole('button', { name: 'Ayı kapat' }).click()
   await expect(page.getByRole('link', { name: 'Ekim 2026' })).toBeVisible()
+  await expect(page.getByText('Numbers ile tutuyor')).toBeVisible()
   // Para birimi bütün uygulamada geçerlidir.
   await expect(page.getByRole('row').filter({ hasText: 'Ekim 2026' })).toContainText('₺')
   await page.getByRole('button', { name: 'Dolar', exact: true }).click()
@@ -449,4 +457,12 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
   await expect(d.getByText('yeni fiyat öncekinden çok farklı')).toBeHidden()
   await d.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('row', { name: /UYD/ }).getByText('100 $')).toBeVisible()
+
+  // Son yükleme geri alınır: ilk dosyanın adedi döner, sonradan yazılan fiyat kalır (5 × 12,5).
+  await page.goto('/#/ayarlar')
+  await page.getByRole('button', { name: 'Geri al', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Geri al', exact: true }).click()
+  await expect(page.getByText('Son yüklemeyi geri al')).toBeHidden()
+  await nav(page, 'Varlıklar')
+  await expect(page.getByRole('row', { name: /UYD/ }).getByText('63 $')).toBeVisible()
 })

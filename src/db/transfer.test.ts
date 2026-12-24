@@ -4,7 +4,7 @@ import Dexie from 'dexie'
 import { createBackup, openBackup } from './backup'
 import { db, PortfolioDB } from './db'
 import { demoData } from './demo'
-import { applyBudget, applyTransfer, clearAll, readAll, saveAccount, saveExpenses, saveMonth, saveTransaction } from './repo'
+import { applyBudget, applyTransfer, clearAll, readAll, saveAccount, saveExpenses, saveMonth, saveTransaction, undoLastLoad } from './repo'
 import { computeMonths, propertyIds } from '../engine/months'
 import { startRiskPlan } from '../engine/risk'
 import { compareTransfer, readTransfer } from '../engine/transfer'
@@ -60,6 +60,35 @@ it('aktarımdaki bütçe, Bütçe sayfasından açılan dosyayla çoğalmaz; ell
   // Bütçesi olmayan aktarım eldeki bütçeye dokunmaz.
   await load(file('2026-06-10', [1], ['2026-01']))
   expect((await readAll()).budgetEntries).toHaveLength(2)
+})
+it('son yükleme geri alınır; sonradan yazılan kayıt ve kullandığı hesap kalır', async () => {
+  await load(file('2026-03-10', [1, 2], ['2026-01', '2026-02']))
+  const before = await readAll()
+  const next = file('2099-05-10', [3], ['2026-01', '2026-02', '2026-03'])
+  await load({ ...next, accounts: [...next.accounts, { ...next.accounts[0]!, id: 'numbers:hesap:yeni', name: 'Yeni' }], loans: [] })
+  const mine: Transaction = { ...before.transactions[0]!, id: 'benim', accountId: 'numbers:hesap:yeni', quantity: 7, updatedAt: Date.now() + 5 }
+  await saveTransaction(mine)
+  await undoLastLoad()
+  const now = await readAll()
+  expect(now.months).toEqual(before.months)
+  expect(now.transactions).toEqual([mine, ...before.transactions])
+  expect(now.accounts.map(a => a.name).sort()).toEqual(['Hesap a', 'Hesap ev', 'Yeni'])
+  await expect(undoLastLoad()).rejects.toThrow('Geri alınacak')
+})
+it('elle düzeltilen ay, istenirse dosyadaki hâline döner', async () => {
+  await load(file('2026-03-10', [1], ['2026-01', '2026-02']))
+  for (const month of (await readAll()).months) await saveMonth({ ...month, note: 'düzelttim', updatedAt: 1_770_000_000_456 })
+  const next = readTransfer(JSON.stringify(file('2026-05-10', [1], ['2026-01', '2026-02'])))
+  await applyTransfer(next, new Set(['2026-02', '2030-01']))
+  expect((await readAll()).months.map(m => m.note)).toEqual(['düzelttim', ''])
+})
+it('krediler kendi kimliğiyle eşleşir; aynı ay başlayan iki kredi karışmaz', async () => {
+  const loan = (day: string, id: string) => ({ id: 'numbers:kredi:' + id, name: id, month: '2025-01', principal: 1000, monthlyRate: 0.02, months: 12, usdTry: 35, closed: null, updatedAt: stamp(day) })
+  const loans = (day: string, ids: string[]) => applyTransfer(readTransfer(JSON.stringify({ ...file(day, [1], ['2026-01']), loans: ids.map(id => loan(day, id)) })))
+  await loans('2026-03-10', ['a', 'b'])
+  expect((await readAll()).loans).toHaveLength(2)
+  await loans('2026-05-10', ['b'])
+  expect((await readAll()).loans.map(l => l.name)).toEqual(['b'])
 })
 it('yeni aktarım eskisinin yerine geçer, elle yazılanlar ve düzeltilenler kalır', async () => {
   await load(file('2026-03-10', [1, 2], ['2026-01', '2026-02']))

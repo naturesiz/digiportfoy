@@ -3,6 +3,7 @@ import type { ImportPlan } from '../engine/importer'
 import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema, mergeBudget, type BudgetData, type BudgetEntry, type BudgetItem, type BudgetMonth } from '../engine/budget'
 import { withPrevious } from '../engine/prices'
 import { planTransfer, type TransferFile } from '../engine/transfer'
+import { undoLoad } from '../engine/undo'
 import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from '../engine/types'
 
@@ -68,6 +69,22 @@ export const deleteBudgetItem = (id: string) => db.transaction('rw', all(), asyn
   for (const m of await db.budgetMonths.toArray()) if (m.lines.some(l => l.itemId === id)) await db.budgetMonths.put({ ...m, lines: m.lines.filter(l => l.itemId !== id), updatedAt: Date.now() })
   await db.budgetItems.delete(id); await changed()
 })
+/** Dosya yüklenmeden önceki kayıtlar; yalnız bu cihazda ve yalnız son yükleme için durur. Metin olarak saklanır ki her okumada açılmasın. */
+const BEFORE = 'beforeLoad'
+const remember = async () => db.meta.put({ key: BEFORE, value: { at: Date.now(), json: JSON.stringify(await readAll()) } })
+export const lastLoad = (meta: ReadonlyMap<string, unknown>) => (meta.get(BEFORE) as { at: number } | undefined)?.at ?? null
+/** Son yüklemeyi geri alır; yüklemeden sonra yazılanlar kalır. */
+export const undoLastLoad = () => db.transaction('rw', all(), async () => {
+  const saved = (await db.meta.get(BEFORE))?.value as { at: number; json: string } | undefined
+  if (!saved) throw new Error('Geri alınacak yükleme yok.')
+  const now = await readAll(), next = undoLoad(JSON.parse(saved.json) as Data, now, saved.at)
+  for (const name of Object.keys(now) as Array<keyof Data>) {
+    const table = db[name] as unknown as { bulkDelete(keys: string[]): Promise<void>; bulkPut(rows: unknown[]): Promise<unknown> }
+    const key = (r: object) => { const { id, month } = r as { id?: string; month?: string }; return id ?? month! }, stay = new Set(next[name].map(key))
+    await table.bulkDelete(now[name].map(key).filter(k => !stay.has(k))); await table.bulkPut(next[name])
+  }
+  await db.meta.delete(BEFORE); await changed()
+})
 async function putBudget(file: BudgetData) {
   const { put, remove, kept } = mergeBudget(file, { budgetItems: await db.budgetItems.toArray(), budgetMonths: await db.budgetMonths.toArray(), budgetEntries: await db.budgetEntries.toArray() })
   await db.budgetEntries.bulkDelete(remove.budgetEntries); await db.budgetMonths.bulkDelete(remove.budgetMonths); await db.budgetItems.bulkDelete(remove.budgetItems)
@@ -76,7 +93,7 @@ async function putBudget(file: BudgetData) {
   return kept
 }
 /** Excel bütçe dosyası: önceki dosyanın yerine geçer, elle yazılanlara dokunmaz. */
-export const applyBudget = (file: BudgetData) => db.transaction('rw', all(), async () => { const kept = await putBudget(file); await changed(); return kept })
+export const applyBudget = (file: BudgetData) => db.transaction('rw', all(), async () => { await remember(); const kept = await putBudget(file); await changed(); return kept })
 
 /** Yeni varlık ya da hesap, işlemle birlikte yazılır; biri başarısızsa hiçbiri kalmaz. */
 export const saveTransaction = (t: Transaction, asset?: Asset, account?: Account) => db.transaction('rw', all(), async () => {
@@ -106,8 +123,9 @@ export async function applyImport(plan: ImportPlan) {
 }
 
 /** Numbers ve bütçe aktarımı: öncekinin yerine geçer, elle yazılanlara dokunmaz. Eldeki kayıtlar işlemin içinde okunur. */
-export const applyTransfer = (file: TransferFile) => db.transaction('rw', all(), async () => {
-  const { put, remove, kept } = planTransfer(file, await readAll())
+export const applyTransfer = (file: TransferFile, take?: ReadonlySet<string>) => db.transaction('rw', all(), async () => {
+  await remember()
+  const { put, remove, kept } = planTransfer(file, await readAll(), take)
   await db.transactions.bulkDelete(remove.transactions); await db.months.bulkDelete(remove.months); await db.loans.bulkDelete(remove.loans)
   await db.plans.bulkDelete(remove.plans as Plan['id'][]); await db.assets.bulkDelete(remove.assets); await db.accounts.bulkDelete(remove.accounts)
   await db.accounts.bulkPut(put.accounts); await db.assets.bulkPut(put.assets); await db.transactions.bulkPut(put.transactions)
