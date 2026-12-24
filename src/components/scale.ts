@@ -19,3 +19,6 @@ export function ticks(min: number, max: number, count = 4) {
   for (let v = Math.floor(min / step) * step; v < max + step * 0.999; v += step) list.push(Math.abs(v) < step / 1e6 ? 0 : v)
   return list
 }
+
+/** −1 kötü, 1 iyi. */
+export const toneColor = (tone: number) => { const t = Math.max(-1, Math.min(1, tone)); return `color-mix(in srgb, var(--c-${t < 0 ? 'danger' : 'success'}) ${Math.round(8 + Math.abs(t) * 42)}%, var(--c-surface))` }

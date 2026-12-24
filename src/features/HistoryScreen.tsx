@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
-import { ScatterChart, StepChart } from '../components/diagrams'
+import { StepChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Rate, Stat } from '../components/ui'
 import { contributionBase, drawdowns, lossFrequency, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
@@ -10,6 +10,7 @@ import { compact, percent, plain } from '../engine/numbers'
 import { yearPeriods } from '../engine/periods'
 import { startRiskPlan } from '../engine/risk'
 import { monthlyScores } from '../engine/score'
+import { ScoreScatter } from './ScoreMaps'
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
@@ -69,9 +70,6 @@ export default function HistoryScreen() {
     {sharpe.length > 1 && <Card title="Riskin karşılığı, son 12 ay (Sharpe)">
       <TimeChart kind="line" label="Son 12 ayın Sharpe oranı" format={v => plain(v, 1)} points={sharpe.map(v => ({ label: shortMonth(v.month), value: v.value, tip: <><strong>{plain(v.value, 2)}</strong>{monthName(v.month)}</> }))} />
       <p className="field-hint">1 ve üstü iyi, 0’ın altı risksiz getiriden kötü. Dolar bazında; risksiz oran %{plain(riskFree * 100, 1)}.</p></Card>}
-    {pairs.length > 2 && <Card title="Skor yüksekken yatırım da kazandırdı mı?">
-      <ScatterChart label="Her ayın skoru ve yatırım getirisi" range={[0, 10]} xName="Skor" yName="Getiri, %" format={v => plain(v, 0)}
-        dots={pairs.map((p, i) => ({ x: p.score, y: p.rate * 100, strong: i === pairs.length - 1, tip: <><strong>{monthName(p.month)}</strong>Skor {plain(p.score, 1)}<br />Getiri {percent(p.rate)}</> }))} />
-      <p className="field-hint">Her nokta bir ay, koyu olan son ay; getiri dolar bazında. Sağ üst hem skorun hem getirinin iyi olduğu aylar.</p></Card>}
+    <ScoreScatter pairs={pairs} />
   </>
 }

@@ -6,7 +6,9 @@ import { Card, Empty, Money, Stat } from '../components/ui'
 import { cashMonths, cashSummary, expenseGrowth, marginBuckets, moving, TARGETS, type CashSummary } from '../engine/cashflow'
 import { compact, plain } from '../engine/numbers'
 import { monthlyScores, type MonthScore } from '../engine/score'
+import { scoreMonths } from '../engine/scoreMap'
 import { V6, v6Scores } from '../engine/scoreV6'
+import { AxesCard, GrowthCards, MeasureMap, ScoreMap, ScoreScatter } from './ScoreMaps'
 
 const PARTS = [['saving', 'Birikim'], ['invest', 'Yatırım'], ['expense', 'Gider artışı']] as const
 
@@ -47,6 +49,7 @@ export default function ScoreScreen() {
   const summary = cashSummary(inUsd.filter(m => months.has(m.month)), results)!, sums = cashSummary(chosen, view)!
   const growth = expenseGrowth(inUsd), smooth = growth.map((_, i) => { const w = growth.slice(Math.max(0, i - 2), i + 1); return w.length === 3 && w.every(v => v !== null) ? w.reduce<number>((s, v) => s + v!, 0) / 3 : null })
   const trend = inUsd.flatMap((m, i) => smooth[i] === null ? [] : [{ month: m.month, value: smooth[i]! }]), buckets = marginBuckets(inUsd)
+  const map = scoreMonths(results, inUsd, scores, newScores)
   const byMonth = new Map(scores.map(s => [s.month, s])), skipped = results.length - cash.length
   return <>
     {header}
@@ -56,6 +59,9 @@ export default function ScoreScreen() {
         <ShareBars full={1} items={PARTS.map(([key, label]) => ({ label, share: v6.parts[key] / (10 * V6[key].weight), text: `${plain(v6.parts[key], 1)} / ${plain(10 * V6[key].weight, 1)}` }))} />
       </ScoreCard> : <Card title="Yeni skor (v6)"><p className="muted">Maaşı ve gideri yazılmış yedi ardışık ay birikince başlar.</p></Card>}
     </div>
+    <ScoreMap list={map} cash={cash} />
+    <MeasureMap list={map} />
+    <AxesCard scores={newScores} />
     <Card title="Hedeflerin neresindesin?" action={<select className="select" style={{ width: 'auto' }} aria-label="Dönem" value={range} onChange={e => setRange(e.target.value)}>
       <option value="12">Son {Math.min(12, cash.length)} ay</option>{years.map(y => <option key={y}>{y}</option>)}<option value="all">Hepsi</option></select>}>
       <div className="table-wrap"><table className="table"><thead><tr><th>Ölçü ve hedefi</th><th className="n">Sen</th></tr></thead>
@@ -77,6 +83,8 @@ export default function ScoreScreen() {
       <TimeChart kind="line" label="Skor, 3 ay ortalaması" format={v => plain(v, 1)} height={160} range={[0, 10]}
         points={trend.map(t => { const i = scores.findIndex(s => s.month === t.month), w = scores.slice(Math.max(0, i - 2), i + 1), v = w.reduce((s, x) => s + x.score, 0) / Math.max(1, w.length); return { label: shortMonth(t.month), value: v, tip: <><strong>{plain(v, 1)}</strong>{monthName(t.month)}</> } })} />
       <p className="field-hint">Üstte giderin aylık artışı, altta skor; ikisi de son üç ayın ortalaması. Gider artışı dolar bazında.</p></Card>}
+    <GrowthCards results={results} cash={inUsd} />
+    <ScoreScatter pairs={map.flatMap(m => m.old && m.gain !== null ? [{ month: m.month, score: m.old.score, rate: m.gain }] : [])} />
     <Card title="Net marj aylara nasıl dağılıyor?"><TimeChart kind="bars" neutral label="Net marj dağılımı" format={v => plain(v, 1)} height={180}
       points={buckets.map(b => { const text = b.from === -Infinity ? '−%40 altı' : b.to === Infinity ? '%100 üstü' : `%${plain(b.from * 100, 0)} ile %${plain(b.to * 100, 0)}`; return { label: b.from === -Infinity ? '< −40' : b.to === Infinity ? '100+' : plain(b.from * 100, 0), value: b.count, tip: <><strong>{b.count} ay</strong>{text}</> } })} />
       <p className="field-hint">Yatayda net marj (%), dikeyde ay sayısı. Net marj, maaştan artan ile yatırım getirisinin maaşa oranıdır.</p></Card>

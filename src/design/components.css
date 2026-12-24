@@ -239,6 +239,19 @@
 .matrix td { padding: var(--space-2) var(--space-1); min-width: 52px; text-align: center; border-radius: var(--radius-xs); color: var(--c-text); white-space: nowrap; }
 @media (max-width: 600px) { .matrix { font-size: var(--text-xs); border-spacing: 1px; } .matrix thead th:first-child { max-width: 72px; } .matrix td { min-width: 44px; } }
 .matrix td.current { outline: 2px solid var(--c-text); outline-offset: -2px; font-weight: var(--weight-semibold); }
+.heat-year { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--c-text-2); }
+.heat { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.heat-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: var(--touch); padding: var(--space-2) 2px; border: 0; border-radius: var(--radius-sm); background: var(--c-surface-2); color: var(--c-text); font: inherit; font-variant-numeric: tabular-nums; }
+button.heat-cell { cursor: pointer; }
+.heat-cell strong { font-size: var(--text-lg); line-height: 1.2; }
+.heat-cell small { font-size: var(--text-xs); white-space: nowrap; }
+.heat-cell[aria-pressed='true'] { outline: 2px solid var(--c-text); outline-offset: -2px; }
+.heat-empty { color: var(--c-text-3); background: none; border: 1px dashed var(--c-border); }
+.heat-key { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--c-border); }
+.heat-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
+.heat-facts small { display: block; font-size: var(--text-xs); color: var(--c-text-3); }
+@media (max-width: 1100px) { .heat { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .heat { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .card > .budget-line { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--c-border); font-size: var(--text-sm); }
 .budget-line:last-of-type { border-bottom: 0; }
 .budget-line > :nth-child(even) { text-align: right; }

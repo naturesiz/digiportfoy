@@ -142,6 +142,20 @@ test('getiri dönemleri ve iki skor görünür', async ({ page }) => {
   await page.getByRole('link', { name: 'Skor', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Mevcut skor' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Yeni skor (v6)' })).toBeVisible()
+  // Isı haritaları: ay seçilince ayrıntısı açılır, öteki skora geçilir.
+  const map = page.locator('.card', { has: page.getByRole('heading', { name: 'Isı haritası: ay ay skor' }) }), cell = map.locator('button.heat-cell').filter({ hasText: 'Mar' }).first()
+  await cell.click()
+  await expect(cell).toHaveAttribute('aria-pressed', 'true')
+  await expect(map.locator('.card-flat')).toContainText('Mart')
+  await expect(map.locator('.card-flat')).toContainText('Maaştan artan')
+  await map.getByRole('button', { name: 'Mevcut', exact: true }).click()
+  await expect(map.locator('button.heat-cell[aria-label*="skor yok"]')).toHaveCount(0)
+  const measures = page.getByRole('table', { name: 'Aylara göre ölçüler' })
+  await expect(measures.getByRole('row')).toHaveCount(13)
+  await page.getByRole('group', { name: 'Kaç ay' }).getByRole('button', { name: 'Hepsi' }).click()
+  await expect(measures.getByRole('row')).toHaveCount(19)
+  await expect(page.getByRole('group', { name: 'Skorun üç ekseni' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
 
 test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
