@@ -4,12 +4,15 @@ const baseURL = 'http://127.0.0.1:4174'
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
-  use: { baseURL, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', trace: 'retain-on-failure', hasTouch: true, launchOptions: process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {} },
+  use: { baseURL, actionTimeout: 8000, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', trace: 'retain-on-failure', hasTouch: true, launchOptions: process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {} },
   projects: [
     { name: 'ipad', use: { viewport: { width: 1180, height: 820 } } },
     { name: 'ipad-dikey', use: { viewport: { width: 820, height: 1180 } } },
     { name: 'iphone', use: { viewport: { width: 390, height: 844 }, isMobile: true } },
     { name: 'bilgisayar', use: { viewport: { width: 1440, height: 900 } } },
   ],
-  webServer: { command: 'npm run preview -- --host 127.0.0.1 --port 4174 --strictPort', url: baseURL },
+  webServer: [
+    { command: 'npm run preview -- --host 127.0.0.1 --port 4174 --strictPort', url: baseURL },
+    { command: 'npm run dev', cwd: './sunucu', port: 8788, env: { WRANGLER_SEND_METRICS: 'false' } },
+  ],
 })

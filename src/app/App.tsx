@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useEffectEvent, useState, type ComponentType, type ReactNode } from 'react'
-import { HashRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, BarChart3, CalendarCheck, Home, Layers, Settings } from 'lucide-react'
 import { db } from '../db/db'
@@ -7,6 +7,7 @@ import { clearAll, readAll } from '../db/repo'
 import { Confirm } from '../components/ui'
 import { DataContext, useAppData, useData } from './data'
 import { toast, useToast } from './toast'
+import { startSync, useSync } from '../sync/runner'
 import { applyUpdate, safeToReload, startUpdates, useUpdates } from './updates'
 import { TodayScreen } from '../features/TodayScreen'
 
@@ -34,7 +35,9 @@ const NAV = [
 
 function Shell() {
   const { meta } = useData()
+  const { pathname } = useLocation()
   const [clearing, setClearing] = useState(false)
+  const sync = useSync(s => s.status)
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="Kenar çubuğu">
@@ -51,6 +54,7 @@ function Shell() {
             <span className="grow"><strong>Örnek veri.</strong> Bu ekrandaki bütün tutarlar uydurmadır.</span>
             <button className="btn btn-secondary btn-sm" onClick={() => setClearing(true)}>Örneği sil</button>
           </div>}
+          {(sync === 'missing' || sync === 'failed') && pathname !== '/ayarlar' && <div className="notice"><span>Cihazlar eşitlenemiyor. <Link className="link" to="/ayarlar"><u>Ayarlar’da bak</u></Link></span></div>}
           <Suspense fallback={null}><Outlet /></Suspense>
         </div>
       </main>
@@ -81,6 +85,7 @@ function Toasts() {
 export function App({ router: Router = HashRouter }: { router?: ComponentType<{ children?: ReactNode }> }) {
   const data = useAppData(useLiveQuery(readAll), useLiveQuery(() => db.meta.toArray()))
   const theme = data?.meta.get('theme')
+  useEffect(startSync, [])
   useEffect(() => { void navigator.storage?.persist?.().catch(() => false) }, [])
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)')

@@ -1,11 +1,13 @@
 # Portföy
 
-Tarayıcıda çalışan, ana ekrana kurulabilen kişisel portföy defteri. Kayıtlar cihazdaki veritabanında durur.
+Tarayıcıda çalışan, ana ekrana kurulabilen kişisel portföy defteri. Kayıtlar cihazdaki veritabanında durur; istenirse cihazlar arasında uçtan uca şifreli eşitlenir.
 
 **Bu depoya gerçek finans verisi, dışa aktarılmış dosya ya da ekran görüntüsü konmaz.** Testler ve örnek veri uydurmadır.
 
 - `src/engine`: hesaplar (maliyet, ay kapanışı, skor, içe aktarma). Arayüzden bağımsızdır.
 - `src/db`: yerel veritabanı, şifreli yedek, örnek veri.
+- `src/sync`: cihazlar arası şifreli eşitleme. Birleştirme cihazda yapılır.
+- `sunucu`: yalnız şifreli kayıt tutan Cloudflare sunucusu.
 - `src/features`: ekranlar.
 - `onizleme`: örnek veriyle çalışan tek dosyalık önizleme (`npx vite build -c vite.onizleme.config.ts`).
 
@@ -15,3 +17,10 @@ npm run dev     # geliştirme
 npm run check   # tür denetimi, testler, derleme
 npm run e2e     # dört ekran boyutunda tarayıcı testi
 ```
+
+Tarayıcı testinden önce bir kez `cd sunucu && npm ci` gerekir; test, sunucuyu bilgisayarda çalıştırır.
+
+## Eşitleme sunucusu
+
+`cd sunucu && npx wrangler login && npm run deploy` sunucuyu yayınlar. Verdiği adres, derlemeye `VITE_SYNC_URL` ile
+(GitHub'da `SYNC_URL` depo değişkeni) yazılır. `sunucu/wrangler.jsonc` içindeki `ALLOWED_ORIGIN` uygulamanın adresi olmalıdır.

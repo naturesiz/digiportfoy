@@ -1,8 +1,10 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { monthName, shortMonth, useData } from '../app/data'
 import { TimeChart } from '../components/charts'
 import { Card, Empty, Money, Notice, PageHeader, Rate, Stat } from '../components/ui'
 import { useAction } from '../components/useAction'
+import { db } from '../db/db'
 import { demoData } from '../db/demo'
 import { replaceAll } from '../db/repo'
 import { shiftMonth, yearly } from '../engine/months'
@@ -14,15 +16,16 @@ export function TodayScreen() {
   const data = useData()
   const { results, today, meta, usdTry } = data
   const { error, busy, run } = useAction()
+  const linked = useLiveQuery(() => db.sync.count()) === 1
   const last = results.at(-1)
   if (!last && !data.transactions.length) return <>
-    <PageHeader title="Hoş geldin" subtitle="Verilerin yalnız bu cihazda durur." />
+    <PageHeader title="Hoş geldin" subtitle="Verilerin cihazında durur." />
     <Card><Empty title="Henüz kayıt yok">
       <span>Eski kayıtlarını içe aktar, ilk işlemini yaz ya da uygulamayı uydurma örnek veriyle gez.</span>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="actions" style={{ justifyContent: 'center' }}>
-        <button className="btn btn-primary" disabled={busy} onClick={() => run(() => replaceAll(demoData(today.slice(0, 7)), { demo: true }))}>Örnek veriyle gez</button>
-        <Link className="btn btn-secondary" to="/ayarlar">İçe aktar</Link>
+        {!linked && <button className="btn btn-primary" disabled={busy} onClick={() => run(() => replaceAll(demoData(today.slice(0, 7)), { demo: true }))}>Örnek veriyle gez</button>}
+        <Link className="btn btn-secondary" to="/ayarlar">İçe aktar ya da bağlan</Link>
         <Link className="btn btn-secondary" to="/islemler">İşlem yaz</Link>
       </div>
     </Empty></Card>

@@ -13,3 +13,4 @@ dist-onizleme
 *.numbers
 *.xlsx
 *.portfoy
+.wrangler

@@ -9,8 +9,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 const build = process.env.GITHUB_SHA?.slice(0, 7)
 const version = build ? pkg.version + ' · ' + build : pkg.version
 
-// Uygulama yalnız kendi dosyalarını yükler; başka bir adrese veri gönderemez.
-const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+// Uygulama yalnız kendi dosyalarını yükler; veri gidebilecek tek dış adres eşitleme sunucusudur.
+const sync = process.env.VITE_SYNC_URL ? new URL(process.env.VITE_SYNC_URL).origin : ''
+const connect = ["'self'", ...(sync ? [sync, sync.replace(/^http/, 'ws')] : [])].join(' ')
+const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src " + connect + "; object-src 'none'; base-uri 'none'; form-action 'none'"
 
 export default defineConfig({
   base: './',

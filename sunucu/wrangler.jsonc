@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfoy-esitleme",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "VAULTS", "class_name": "Vault" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }],
+  // Yalnız bu adresten açılan uygulama bağlanabilir.
+  "vars": { "ALLOWED_ORIGIN": "https://naturesiz.github.io" },
+  "send_metrics": false,
+  "observability": { "enabled": false }
+}

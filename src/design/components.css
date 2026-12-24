@@ -221,3 +221,4 @@
 .chart-tip strong { display: block; font-size: var(--text-sm); }
 .bar-row { display: grid; grid-template-columns: minmax(90px, 150px) 1fr auto; align-items: center; gap: var(--space-3); min-height: 36px; font-size: var(--text-sm); }
 .bar-row i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--c-info); }
+.sync-code { font: 600 1.25rem/1.6 ui-monospace, Menlo, monospace; text-align: center; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }

@@ -71,5 +71,9 @@ export async function replaceAll(data: Data, meta: Record<string, unknown> = {})
     for (const [key, value] of Object.entries(meta)) await db.meta.put({ key, value })
   })
 }
-export const clearAll = () => replaceAll({ accounts: [], assets: [], transactions: [], months: [] })
+/** Yalnız bu cihazı boşaltır: önce eşitleme bağlantısı kesilir ki silme diğer cihazlara geçmesin. */
+export const clearAll = () => db.transaction('rw', [...all(), db.sync, db.syncBase, db.replaced], async () => {
+  await db.sync.clear(); await db.syncBase.clear(); await db.replaced.clear()
+  await replaceAll({ accounts: [], assets: [], transactions: [], months: [] })
+})
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })

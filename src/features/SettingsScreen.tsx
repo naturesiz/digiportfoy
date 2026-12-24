@@ -1,30 +1,35 @@
 import { useState, type ChangeEvent } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { dateName, localToday, monthName, useData } from '../app/data'
 import { toast } from '../app/toast'
 import { applyUpdate, checkUpdates, useUpdates } from '../app/updates'
 import { Card, Confirm, Dialog, Field, Notice, NumberInput, PageHeader } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { createBackup, MIN_PASSWORD, openBackup } from '../db/backup'
+import { db } from '../db/db'
 import { applyImport, clearAll, deleteAccount, readAll, replaceAll, saveAccount, setMeta, type Data } from '../db/repo'
 import { buildImport, type ImportKind, type ImportOptions } from '../engine/importer'
 import { parseInput, plain } from '../engine/numbers'
 import { ASSET_CLASSES, type Account } from '../engine/types'
+import { SyncCard } from './SyncCard'
 
 const PREVIEW = import.meta.env.MODE === 'onizleme'
 
 export default function SettingsScreen() {
   const { meta } = useData()
+  const linked = useLiveQuery(() => db.sync.count()) === 1
   const [open, setOpen] = useState<'import' | 'backup' | 'restore' | 'clear' | null>(null)
   const theme = meta.get('theme') ?? 'system'
   const backupAt = Number(meta.get('backupAt') ?? 0)
   const demo = meta.get('demo') === true
   const close = () => setOpen(null)
   return <>
-    <PageHeader title="Ayarlar" subtitle="Verilerin yalnız bu cihazda durur" />
+    <PageHeader title="Ayarlar" subtitle={linked ? 'Verilerin cihazlarında durur, dışarı yalnız şifreli çıkar' : 'Verilerin yalnız bu cihazda durur'} />
     <Card title="Yedek"><div className="list">
       <div className="list-row"><span className="grow">Şifreli yedek<span className="subtle" style={{ display: 'block' }}>{PREVIEW ? 'Önizlemede dosya kaydedilemez' : backupAt ? `Son yedek: ${dateName(localToday(new Date(backupAt)))}` : 'Henüz alınmadı'}</span></span><button className="btn btn-primary btn-sm" disabled={PREVIEW} onClick={() => setOpen('backup')}>Yedek al</button></div>
       <div className="list-row"><span className="grow">Yedekten geri yükle</span><button className="btn btn-secondary btn-sm" onClick={() => setOpen('restore')}>Dosya seç</button></div>
     </div></Card>
+    <SyncCard />
     <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">CSV dosyasından içe aktar<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil; gerçek kayıtlar örnekle karışmasın.' : 'Aylık tablo, varlık listesi ya da işlemler'}</span></span>
       <button className="btn btn-secondary btn-sm" disabled={demo} onClick={() => setOpen('import')}>İçe aktar</button></div></div></Card>
     <Accounts />
@@ -35,7 +40,7 @@ export default function SettingsScreen() {
     {open === 'import' && <ImportDialog onClose={close} />}
     {open === 'backup' && <BackupDialog onClose={close} />}
     {open === 'restore' && <RestoreDialog onClose={close} />}
-    {open === 'clear' && <Confirm title="Bütün kayıtlar silinsin mi?" action="Hepsini sil" onClose={close} onConfirm={async () => { await clearAll(); toast('Kayıtlar silindi') }}>Bu işlem geri alınamaz. Önce yedek almanı öneririm.</Confirm>}
+    {open === 'clear' && <Confirm title="Bütün kayıtlar silinsin mi?" action="Hepsini sil" onClose={close} onConfirm={async () => { await clearAll(); toast('Kayıtlar silindi') }}>{linked ? 'Kayıtlar yalnız bu cihazdan silinir ve eşitleme bağlantısı kesilir; diğer cihazlar etkilenmez.' : 'Bu işlem geri alınamaz. Önce yedek almanı öneririm.'}</Confirm>}
   </>
 }
 
@@ -153,6 +158,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
 
 function RestoreDialog({ onClose }: { onClose: () => void }) {
   const current = useData()
+  const linked = useLiveQuery(() => db.sync.count()) === 1
   const [text, setText] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [found, setFound] = useState<{ data: Data; createdAt: number } | null>(null)
@@ -161,7 +167,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
   return <Dialog title="Yedekten geri yükle" onClose={onClose}>
     {found ? <>
       <p>{dateName(localToday(new Date(found.createdAt)))} tarihli yedekte {found.data.months.length} ay, {found.data.transactions.length} işlem ve {found.data.assets.length} ürün var.</p>
-      {has && <Notice>Bu cihazdaki {current.months.length} ay ve {current.transactions.length} işlem silinip yerine yedek konacak.</Notice>}
+      {has && <Notice>Bu cihazdaki {current.months.length} ay ve {current.transactions.length} işlem silinip yerine yedek konacak.{linked && ' Eşitleme açık olduğu için diğer cihazlarda da öyle olur.'}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button>
         <button className={'btn ' + (has ? 'btn-danger' : 'btn-primary')} disabled={busy} onClick={() => run(async () => { await replaceAll(found.data, { backupAt: found.createdAt }); toast('Yedek geri yüklendi'); onClose() })}>{has ? 'Yerine koy' : 'Geri yükle'}</button></div>

@@ -20,6 +20,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run check
+        env:
+          # Eşitleme sunucusunun adresi; tanımlı değilse uygulama eşitlemesiz derlenir.
+          VITE_SYNC_URL: ${{ vars.SYNC_URL }}
       # Özel depoda GitHub Pages kapalı olabilir; depo herkese açılınca yayın başlar.
       - if: ${{ !github.event.repository.private }}
         uses: actions/upload-pages-artifact@v3
@@ -34,6 +37,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm ci && npm run typecheck
+        working-directory: sunucu
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
   deploy:
