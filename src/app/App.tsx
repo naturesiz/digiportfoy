@@ -21,6 +21,8 @@ const ScoreScreen = lazy(() => import('../features/ScoreScreen'))
 const RiskScreen = lazy(() => import('../features/RiskScreen'))
 const RetirementScreen = lazy(() => import('../features/RetirementScreen'))
 const SimulationScreen = lazy(() => import('../features/SimulationScreen'))
+const CashScreen = lazy(() => import('../features/CashScreen'))
+const HistoryScreen = lazy(() => import('../features/HistoryScreen'))
 const BudgetScreen = lazy(() => import('../features/BudgetScreen'))
 const HouseScreen = lazy(() => import('../features/HouseScreen'))
 const LoansScreen = lazy(() => import('../features/LoansScreen'))
@@ -41,7 +43,7 @@ const NAV = [
   { to: '/islemler', icon: ArrowLeftRight, label: 'İşlemler' }, { to: '/kapanis', icon: CalendarCheck, label: 'Ay Kapanışı' },
   { to: '/analiz', icon: BarChart3, label: 'Analiz' },
 ]
-const PLANS = [{ to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
+const PLANS = [{ to: '/analiz/nakit', label: 'Nakit akışı' }, { to: '/analiz/gecmis', label: 'Geçmiş' }, { to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
 
 function Shell() {
   const { meta, unit, lira } = useData()
@@ -122,6 +124,8 @@ export function App({ router: Router = HashRouter }: { router?: ComponentType<{ 
               <Route path="/kapanis" element={<MonthsScreen />} />
               <Route path="/kapanis/:month" element={<MonthEditor />} />
               <Route path="/analiz" element={<AnalysisScreen />} />
+              <Route path="/analiz/nakit" element={<CashScreen />} />
+              <Route path="/analiz/gecmis" element={<HistoryScreen />} />
               <Route path="/analiz/skor" element={<ScoreScreen />} />
               <Route path="/analiz/risk" element={<RiskScreen />} />
               <Route path="/analiz/emeklilik" element={<RetirementScreen />} />

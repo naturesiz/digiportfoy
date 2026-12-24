@@ -7,18 +7,22 @@ import { Card, Dialog, Empty, Field, Money, Notice, NumberInput, Rate, Stat } fr
 import { useAction } from '../components/useAction'
 import { savePlan } from '../db/repo'
 import { nasdaqChange, usdTryVolatility } from '../engine/market'
+import { cashMonths } from '../engine/cashflow'
+import { warnings } from '../engine/history'
 import { parseInput, percent, plain } from '../engine/numbers'
+import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
 import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, startRiskPlan, validCorrelation, type CurrencyRisk } from '../engine/risk'
 import { stressTests } from '../engine/stress'
 
+const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
 const LEVELS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
 const share = (v: number) => plain(v * 100, 1) + '%'
 /** Cümle içinde: %10,8. */
 const inText = (v: number) => '%' + plain(v * 100, 1)
 
 export default function RiskScreen() {
-  const { results, view, accounts, plans, unit } = useData()
+  const { results, view, accounts, plans, unit, lira } = useData()
   const { show, convert } = useShow()
   const [editing, setEditing] = useState(false)
   const last = results.at(-1), saved = plans.find(p => p.id === 'risk')
@@ -29,11 +33,15 @@ export default function RiskScreen() {
   const currency: CurrencyRisk = { risk: usdTryVolatility, share: liraWeights(last, accounts, weights) }
   const model = riskModel(plan, weights, currency)
   const measured = measuredRisk(results, plan.riskFree, nasdaqChange), shocks = stressTests(view.at(-1)!, accounts, unit)
+  const signs = warnings({ results, cash: cashMonths(results), score: v6Scores(results).map(s => s.score), rate: m => lira?.end(m) ?? null, percent, name: monthName }).toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
   const missing = model && 'missing' in model ? model.missing : []
   return <>
     {header}
     {!saved && <Notice kind="info">Genel başlangıç varsayımları kullanılıyor. “Varsayımlar”dan kendi beklentini yazabilirsin.</Notice>}
     {missing.length > 0 && <Notice>{missing.join(', ')} için varsayım yok; toplam risk hesaplanamıyor. <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>Varsayım yaz</button></Notice>}
+    <Card title="Erken uyarı"><div className="table-wrap"><table className="table"><tbody>{signs.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.text}</small></td>
+      <td className="n"><span className={'badge ' + BADGE[s.state][0]}>{BADGE[s.state][1]}</span></td></tr>)}</tbody></table></div>
+      <p className="field-hint">Üstteki işaretlerden biri varsa bakmaya değer; hiçbiri tek başına karar değildir. Oranlar dolar bazında.</p></Card>
     {model && 'risk' in model && <>
       <div className="grid grid-2">
         <Stat label="Yıllık risk" hint={`Üç yılın ikisinde sonuç, beklentinin en çok ${inText(model.risk)} altında ya da üstünde kalır. Aylık ${inText(model.monthlyRisk)}.`}>{share(model.risk)}</Stat>

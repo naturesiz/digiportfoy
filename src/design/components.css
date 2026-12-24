@@ -298,3 +298,25 @@
   .grid-tiles .stat .amount { letter-spacing: -0.03em; }
 }
 .sync-code { font: 600 1.25rem/1.6 ui-monospace, Menlo, monospace; text-align: center; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+
+.chart .flow-name { fill: var(--c-text); font-size: 13px; font-weight: var(--weight-semibold); }
+.chart .flow-value { fill: var(--c-text-2); font-size: 12px; }
+.step { display: grid; grid-template-columns: minmax(96px, 150px) 1fr minmax(84px, auto); align-items: center; gap: var(--space-3); min-height: 36px; font-size: var(--text-sm); }
+.step .num { text-align: right; }
+.step-total { font-weight: var(--weight-semibold); }
+.step-track { position: relative; height: 14px; }
+.step-track i { position: absolute; top: 0; height: 100%; min-width: 2px; border-radius: 3px; }
+.step-track .step-mark { width: 2px; margin-left: -1px; background: var(--c-text); }
+@media (max-width: 600px) { .step { grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-2) 0; } .step-track { grid-row: 2; grid-column: 1 / -1; height: 10px; } }
+.states { width: 100%; max-width: 640px; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: var(--text-xs); text-align: center; }
+.states th { font-weight: var(--weight-medium); color: var(--c-text-3); height: 24px; }
+.states tr > :first-child { width: 40px; text-align: left; }
+.states td { height: 30px; border-radius: var(--radius-xs); font-weight: var(--weight-semibold); background: var(--c-surface-2); }
+.state-key { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--radius-xs); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.states .state-both, .state-key.state-both { background: color-mix(in srgb, var(--c-success) 34%, var(--c-surface)); }
+.states .state-salary, .state-key.state-salary { background: color-mix(in srgb, var(--c-info) 26%, var(--c-surface)); }
+.states .state-invest, .state-key.state-invest { background: color-mix(in srgb, var(--c-success) 12%, var(--c-surface)); }
+.states .state-short, .state-key.state-short { background: color-mix(in srgb, var(--c-danger) 34%, var(--c-surface)); }
+.form-grid.spaced { margin: var(--space-4) 0; }
+.controls.spaced { margin: 0 0 var(--space-4); }
+@media (max-width: 600px) { .form-grid.spaced { grid-template-columns: 1fr 1fr; align-items: end; } }

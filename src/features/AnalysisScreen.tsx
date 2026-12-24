@@ -9,6 +9,7 @@ import { goalProgress } from '../engine/goal'
 import { nasdaqChange, trCpi } from '../engine/market'
 import { classResults, shiftMonth, tlShare, yearly } from '../engine/months'
 import { versusMarket, yearPeriods } from '../engine/periods'
+import { rollingXirr } from '../engine/history'
 import { rollingYear } from '../engine/performance'
 import { ReturnsCard } from './ReturnsCard'
 import { compact, percent, plain } from '../engine/numbers'
@@ -35,7 +36,7 @@ export default function AnalysisScreen() {
     return { label, share: value ? total / value : 0, text: `${plain(value ? total / value * 100 : 0, 1)}% · ${amount(total, unit)}` }
   }).sort((a, b) => b.share - a.share)
   if (!rated.length && !classes.length) return <><AnalysisHeader title="Analiz" /><Card><Empty title="Analiz için kayıt gerekiyor">Bir ay kapatınca ya da ürün alışı yazınca burası dolar.</Empty></Card></>
-  const rolling = rollingYear(results), end = results.findIndex(r => r.month === month)
+  const rolling = rollingYear(results), money = rollingXirr(results), end = results.findIndex(r => r.month === month)
   const seen = end < 0 ? results : results.slice(0, end + 1), last = seen.at(-1)
   const groups = classResults(seen, accounts), tl = last ? tlShare(last, accounts) : null
   const goalPlan = plans.find(p => p.id === 'goal'), goal = goalPlan ? goalProgress(inUsd, goalPlan) : null
@@ -75,8 +76,10 @@ export default function AnalysisScreen() {
       </div>
       <Card title="Aylık getiri, %"><TimeChart kind="bars" label="Aylık getiri oranı" format={v => plain(v, 1)}
         points={rated.map(r => ({ label: shortMonth(r.month), value: r.rate! * 100, tip: <><strong>{percent(r.rate)}</strong>{signedAmount(r.result, unit)}<br />{monthName(r.month)}</> }))} /></Card>
-      {rolling.length > 1 && <Card title="Geriye dönük 12 ayın getirisi, %"><TimeChart kind="line" label="Her ayın sonunda son 12 ayın getirisi" format={v => plain(v, 1)}
-        points={rolling.map(r => ({ label: shortMonth(r.month), value: r.total * 100, tip: <><strong>{percent(r.total)}</strong>{monthName(r.month)} sonunda, önceki 12 ay</> }))} /></Card>}
+      {rolling.length > 1 && <Card title="Geriye dönük 12 ayın getirisi, %"><TimeChart kind="line" label="Her ayın sonunda son 12 ayın getirisi" name="Katkılar hariç" format={v => plain(v, 1)}
+        others={[{ name: 'Paranın getirisi (XIRR)', values: rolling.map(r => { const v = money.get(r.month) ?? null; return v === null ? null : v * 100 }) }]}
+        points={rolling.map(r => ({ label: shortMonth(r.month), value: r.total * 100, tip: <><strong>{percent(r.total)}</strong>XIRR {money.get(r.month) == null ? '–' : percent(money.get(r.month)!)}<br />{monthName(r.month)} sonunda, önceki 12 ay</> }))} />
+        <p className="field-hint">Kesikli çizgi paranın ne zaman girdiğini de sayar. Üstteyse parayı iyi zamanlarda eklemişsin.</p></Card>}
       <Card title="Dönemler"><div className="table-wrap" tabIndex={0} role="group" aria-label="Çeyrek ve yarıyıl getirileri"><table className="table">
         <thead><tr><th>Yıl</th>{['1. çeyrek', '2. çeyrek', '3. çeyrek', '4. çeyrek', 'İlk yarı', 'İkinci yarı', 'Yıl'].map(n => <th key={n} className="n">{n}</th>)}</tr></thead>
         <tbody>{yearPeriods(results).toReversed().map(y => <tr key={y.year}><td><strong>{y.year}</strong></td>{[...y.quarters, ...y.halves, y.total].map((p, i) => <td key={i} className="n">{p ? <><Rate value={p.rate} /><small>{signedAmount(p.result, unit)}</small></> : '–'}</td>)}</tr>)}</tbody>

@@ -1,0 +1,124 @@
+import type { CashMonth } from './cashflow'
+import { shiftMonth, type MonthResult } from './months'
+import { cashFlows, compound, xirr } from './performance'
+import type { Account } from './types'
+
+/** Servetin açılıştan kapanışa basamakları; `value`ların toplamı kapanışı verir. */
+export interface Step { label: string; kind: 'total' | 'flow' | 'result'; value: number }
+
+/** Dönemin açılışı, eklenen ve çekilen para, sınıf sınıf kâr ve kapanış. Mülk toplama girmez. */
+export function wealthSteps(list: MonthResult[], accounts: Account[], excluded: ReadonlySet<string>): Step[] {
+  const first = list[0], last = list.at(-1)
+  if (!first || !last) return []
+  const names = new Map(accounts.map(a => [a.id, a.assetClass])), classes = new Map<string, number>()
+  for (const r of list) for (const row of r.rows) {
+    if (excluded.has(row.accountId)) continue
+    const name = names.get(row.accountId) ?? 'Diğer'
+    classes.set(name, (classes.get(name) ?? 0) + row.result)
+  }
+  const added = list.reduce((s, r) => s + r.contribution, 0), taken = list.reduce((s, r) => s + r.withdrawal, 0)
+  const steps: Step[] = [
+    { label: 'Eklenen para', kind: 'flow', value: added }, { label: 'Çekilen para', kind: 'flow', value: -taken },
+    ...[...classes].map(([label, value]) => ({ label, kind: 'result' as const, value })).sort((a, b) => b.value - a.value),
+  ]
+  // Araya giren eksik ay ya da sonradan eklenen açılış, basamakların toplamıyla kapanışı ayırabilir; fark gizlenmez.
+  steps.push({ label: 'Açıklanamayan fark', kind: 'flow', value: last.close - first.open - steps.reduce((s, x) => s + x.value, 0) })
+  return [{ label: 'Başlangıç', kind: 'total', value: first.open }, ...steps.filter(s => Math.abs(s.value) >= 0.5), { label: 'Bitiş', kind: 'total', value: last.close }]
+}
+
+/** Yalnız başlangıç parası ve sonradan eklenenler; üstü yatırımın kazandırdığıdır. */
+export function contributionBase(results: MonthResult[]) {
+  let sum = results[0]?.open ?? 0
+  return results.map(r => sum += r.contribution - r.withdrawal)
+}
+
+/** Aralıksız ve oranı bilinen `size` aylık pencereler. */
+function windows(results: MonthResult[], size: number) {
+  return results.flatMap((r, i) => {
+    const list = results.slice(i - size + 1, i + 1)
+    return i < size - 1 || compound(list) === null ? [] : [{ month: r.month, list, rates: list.map(x => x.rate!) }]
+  })
+}
+const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length
+const deviation = (v: number[]) => { const m = mean(v); return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / (v.length - 1)) }
+
+/** Son `size` ayın getirilerinden yıllık oynaklık. */
+export const rollingVolatility = (results: MonthResult[], size: number) =>
+  windows(results, size).map(w => ({ month: w.month, value: deviation(w.rates) * Math.sqrt(12) }))
+
+/** Son 12 ayda risksiz oranın üstündeki getiri ÷ oynaklık, yıllık. */
+export function rollingSharpe(results: MonthResult[], riskFree: number) {
+  const target = (1 + riskFree) ** (1 / 12) - 1
+  return windows(results, 12).flatMap(w => { const d = deviation(w.rates); return d > 1e-9 ? [{ month: w.month, value: (mean(w.rates) - target) / d * Math.sqrt(12) }] : [] })
+}
+/** Her ayın sonunda, önceki 12 ayın parayla ağırlıklı yıllık getirisi. */
+export const rollingXirr = (results: MonthResult[]) => new Map(windows(results, 12).map(w => [w.month, xirr(cashFlows(w.list))]))
+
+export interface Drawdown {
+  /** Düşüşten önceki son zirve ayı; kayıt başlamadan önceyse null. */
+  peak: string | null
+  bottom: string; depth: number
+  /** Zirveye yeniden ulaşılan ay; hâlâ altındaysa null. */
+  recovered: string | null
+  /** Zirvenin altında geçen ay sayısı. */
+  months: number
+}
+/** Zirvenin altında geçen dönemler, eskiden yeniye. */
+export function drawdowns(results: MonthResult[]): Drawdown[] {
+  const list: Drawdown[] = []
+  let current: Drawdown | null = null
+  for (const [i, r] of results.entries()) {
+    if (r.drawdown < -1e-9) {
+      current ??= { peak: results[i - 1]?.month ?? null, bottom: r.month, depth: 0, recovered: null, months: 0 }
+      current.months++
+      if (r.drawdown < current.depth) { current.depth = r.drawdown; current.bottom = r.month }
+    } else if (current) { list.push({ ...current, recovered: r.month }); current = null }
+  }
+  return current ? [...list, current] : list
+}
+
+export interface Frequency {
+  months: number; losses: number
+  averageGain: number | null; averageLoss: number | null
+  /** Arka arkaya en uzun kayıp. */
+  streak: number
+  /** Aylık getirinin ortalaması ve gerçek ortalamanın %95 olasılıkla kaldığı aralığın yarısı. */
+  mean: number; margin: number | null
+}
+export function lossFrequency(results: MonthResult[]): Frequency | null {
+  const rates = results.flatMap(r => r.rate === null ? [] : [r.rate]), n = rates.length
+  if (!n) return null
+  const gains = rates.filter(r => r >= 0), losses = rates.filter(r => r < 0), df = n - 1
+  let run = 0, streak = 0
+  for (const r of results) { run = r.rate !== null && r.rate < 0 ? run + 1 : 0; streak = Math.max(streak, run) }
+  // Student t dağılımının %97,5 noktası; altı aydan sonra yüzde birden az sapar.
+  const t = 1.96 + 2.37 / df + 2.8 / df ** 2
+  return {
+    months: n, losses: losses.length, streak, mean: mean(rates), margin: n >= 6 ? t * deviation(rates) / Math.sqrt(n) : null,
+    averageGain: gains.length ? mean(gains) : null, averageLoss: losses.length ? mean(losses) : null,
+  }
+}
+
+export interface Warning { label: string; state: 'ok' | 'warn' | 'unknown'; text: string }
+interface Signals { results: MonthResult[]; cash: CashMonth[]; score: number[]; /** Ay sonu dolar kuru. */ rate: (month: string) => number | null; percent: (v: number) => string; name: (month: string) => string }
+
+/** Bakılması gereken işaretler. Eşikler eski programın kurallarıdır; hiçbiri tek başına karar değildir. */
+export function warnings({ results, cash, score, rate, percent, name }: Signals): Warning[] {
+  const last = results.at(-1)
+  if (!last) return []
+  const rule = (label: string, warn: boolean | null, text: string): Warning => ({ label, state: warn === null ? 'unknown' : warn ? 'warn' : 'ok', text })
+  const two = results.slice(-2), pair = cash.slice(-2), three = cash.slice(-3), known = two.length === 2 && two.every(r => r.rate !== null)
+  const year = results.slice(-12), growth = year.length === 12 ? compound(year) : null
+  const trend = score.length >= 3 ? mean(score.slice(-3)) : null
+  const now = rate(last.month), before = rate(shiftMonth(last.month, -3)), move = now && before ? now / before - 1 : null
+  const over = three.filter(m => m.expenses > m.salary * 0.42).length
+  return [
+    rule('Yatırım iki ay üst üste kaybettirdi', known ? two.every(r => r.rate! < 0) : null, known ? two.map(r => `${name(r.month)} ${percent(r.rate!)}`).join(', ') : 'Arka arkaya iki ay gerekiyor'),
+    rule('Maaş iki ay üst üste gideri karşılamadı', pair.length === 2 ? pair.every(m => m.saving < 0) : null, pair.length === 2 ? `Son iki ayda maaştan artan pay ${percent(pair.reduce((s, m) => s + m.saving, 0) / Math.max(1, pair.reduce((s, m) => s + m.salary, 0)))}` : 'Maaşı ve gideri yazılmış iki ay gerekiyor'),
+    rule('Gider üç aydır maaşın %42’sini aşıyor', three.length === 3 ? over === 3 : null, three.length === 3 ? `Son üç ayın ${over} tanesinde aştı` : 'Maaşı ve gideri yazılmış üç ay gerekiyor'),
+    rule('Yeni skorun üç aylık ortalaması 5’in altında', trend === null ? null : trend < 5, trend === null ? 'Yeni skor için yedi ay gerekiyor' : `Ortalama ${trend.toFixed(1).replace('.', ',')}`),
+    rule('Yatırım son 12 ayda %5’ten az kazandırdı', growth === null ? null : growth < 0.05, growth === null ? 'Arka arkaya 12 ay gerekiyor' : `Son 12 ay ${percent(growth)}`),
+    rule('Portföy zirvesinin %10’dan fazla altında', last.drawdown < -0.1, last.drawdown < -1e-9 ? `Zirveden ${percent(last.drawdown)}` : 'Zirvede'),
+    rule('Dolar üç ayda %20’den fazla oynadı', move === null ? null : Math.abs(move) > 0.2, move === null ? 'Üç ay önceki kur yok' : `Üç ayda ${percent(move)}`),
+  ]
+}

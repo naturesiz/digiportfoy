@@ -1,4 +1,4 @@
-import type { MonthResult } from './months'
+import { shiftMonth, type MonthResult } from './months'
 
 /** Numbers'taki Score sayfasının hedefleri. */
 export const TARGETS = { totalSaving: 0.45, saving: 0.30, growth: 0.01, portfolio: 0.02, margin: 0.50, expenseGrowth: 0.0025, expenseShare: 0.42 } as const
@@ -65,3 +65,59 @@ export function cashSummary(list: CashMonth[], results: MonthResult[]): CashSumm
 }
 /** Son `size` kaydın ortalaması; dolmadan null. */
 export const moving = (values: number[], size: number) => values.map((_, i) => i < size - 1 ? null : values.slice(i - size + 1, i + 1).reduce((a, b) => a + b) / size)
+
+export interface FlowNode { label: string; value: number; tone: 'info' | 'success' | 'danger' | 'neutral' }
+/** Dönemin parası nereden geldi, nereye gitti. İki tarafın toplamı eşittir; açık varsa portföyden karşılanmış sayılır. */
+export function moneyFlow(list: CashMonth[]): { sources: FlowNode[]; uses: FlowNode[]; total: number } {
+  const add = (key: 'salary' | 'expenses' | 'invest' | 'cash') => list.reduce((s, m) => s + m[key], 0)
+  const salary = add('salary'), expenses = add('expenses'), invest = add('invest'), cash = add('cash')
+  const node = (label: string, value: number, tone: FlowNode['tone']) => value >= 0.5 ? [{ label, value, tone }] : []
+  const sources = [...node('Maaş', salary, 'info'), ...node('Yatırım kazancı', invest, 'success'), ...node('Portföyden', -cash, 'danger')]
+  return { sources, uses: [...node('Gider', expenses, 'neutral'), ...node('Yatırım kaybı', -invest, 'danger'), ...node('Servete eklenen', cash, 'success')], total: sources.reduce((s, n) => s + n.value, 0) }
+}
+
+export interface SavingYear {
+  month: string
+  /** Son 12 ayda maaştan artan ÷ maaş ve ÷ gider. */
+  rate: number; cover: number
+  /** Aylık ortalama gider: o günkü parayla ve son ayın parasıyla. */
+  expense: number; real: number | null
+  salaryTotal: number; expenseTotal: number
+}
+/** Her ay için önceki 12 ayın tasarrufu; arada maaşı ya da gideri yazılmamış ay varsa o pencere atlanır. */
+export function savingYears(list: CashMonth[], prices: (month: string) => number | null): SavingYear[] {
+  const base = list.findLast(m => prices(m.month) !== null), now = base ? prices(base.month) : null
+  return list.flatMap((m, i) => {
+    const year = list.slice(i - 11, i + 1)
+    if (i < 11 || year[0]!.month !== shiftMonth(m.month, -11)) return []
+    const salary = year.reduce((s, x) => s + x.salary, 0), expenses = year.reduce((s, x) => s + x.expenses, 0)
+    if (salary <= 0 || expenses <= 0) return []
+    const real = year.map(x => { const p = prices(x.month); return p && now ? x.expenses * now / p : null })
+    return [{ month: m.month, rate: (salary - expenses) / salary, cover: (salary - expenses) / expenses, expense: expenses / 12, salaryTotal: salary, expenseTotal: expenses,
+      real: real.every(v => v !== null) ? real.reduce((s, v) => s + v, 0) / 12 : null }]
+  })
+}
+/** Tasarruf oranının iki yıl arasındaki değişimi: maaştan ve giderden gelen pay, yüzde puan / 100. İkisinin toplamı değişimi verir. */
+export function savingChange(before: SavingYear, after: SavingYear) {
+  const [i0, i1, e0, e1] = [before.salaryTotal, after.salaryTotal, before.expenseTotal, after.expenseTotal]
+  return { total: after.rate - before.rate, salary: (e0 + e1) / 2 * (1 / i0 - 1 / i1), expense: -(e1 - e0) / 2 * (1 / i0 + 1 / i1) }
+}
+
+export interface Resilience { label: string; /** Bugünden başlayarak ay ay kalan para; bitince 0. */ balances: number[]; /** Paranın yetmediği ilk ayın sırası. */ emptyAt: number | null }
+export interface ResilienceInput { portfolio: number; salary: number; expenses: number; months: number; /** Maaşsız geçen ay sayısı. */ without: number; /** İlk aydaki düşüş. */ shock: number; /** Her aya eklenen gider. */ extra: number }
+/** Maaş kesilirse, piyasa düşerse ve ikisi birden olursa para ne kadar yeter. Getiri ve gider artışı sayılmaz. */
+export function resilience(input: ResilienceInput): Resilience[] {
+  const run = (label: string, cut: boolean, fall: boolean, extra: number): Resilience => {
+    let balance = input.portfolio, emptyAt: number | null = null
+    const balances = [balance]
+    for (let i = 1; i <= input.months; i++) {
+      if (i === 1 && fall) balance *= 1 - input.shock
+      balance += (cut && i <= input.without ? 0 : input.salary) - input.expenses - extra
+      if (balance < -1e-6 && emptyAt === null) emptyAt = i
+      if (emptyAt !== null) balance = 0
+      balances.push(balance)
+    }
+    return { label, balances, emptyAt }
+  }
+  return [run('Her şey aynı giderse', false, false, 0), run('Maaş kesilirse', true, false, 0), run('Piyasa düşerse', false, true, 0), run('Hepsi birlikte', true, true, input.extra)]
+}

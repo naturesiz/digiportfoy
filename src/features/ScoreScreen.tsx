@@ -38,6 +38,7 @@ export default function ScoreScreen() {
   const inUsd = cashMonths(results), cash = cashMonths(view), scores = monthlyScores(results), newScores = v6Scores(results)
   const header = <AnalysisHeader title="Skor" subtitle="Maaş, gider ve yatırım birlikte nasıl gidiyor" />
   if (!cash.length) return <>{header}<Card><Empty title="Skor için maaş ve gider gerekiyor">Ay kapanışında maaş ve gideri yazınca burası dolar.</Empty></Card></>
+  const total = cash.map((_, i) => cash.slice(0, i + 1).reduce((s, m) => s + m.cash, 0))
   const score = scores.at(-1)!, v6 = newScores.at(-1), last = cash.at(-1)!
   const years = [...new Set(cash.map(m => m.month.slice(0, 4)))].reverse()
   const shown = range === '12' ? cash.slice(-12) : range === 'all' ? cash : cash.filter(m => m.month.startsWith(range))
@@ -69,8 +70,8 @@ export default function ScoreScreen() {
       points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
       <p className="field-hint">{cash.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {cash.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
     <Card title="Baştan beri biriken ve harcanan"><TimeChart kind="line" label="Maaştan biriken toplam" name="Maaştan biriken" format={compact}
-      others={[{ name: 'Harcanan', values: cash.map(m => m.totalSpent) }]}
-      points={cash.map(m => ({ label: shortMonth(m.month), value: m.totalSaved, tip: <><strong>{show(m.totalSaved)}</strong>Harcanan {show(m.totalSpent)}<br />{monthName(m.month)}</> }))} />
+      others={[{ name: 'Harcanan', values: cash.map(m => m.totalSpent) }, { name: 'Yatırımla birlikte biriken', values: total }]}
+      points={cash.map((m, i) => ({ label: shortMonth(m.month), value: m.totalSaved, tip: <><strong>{show(m.totalSaved)}</strong>Harcanan {show(m.totalSpent)}<br />Yatırımla {show(total[i]!)}<br />{monthName(m.month)}</> }))} />
       <p className="field-hint">{monthName(last.month)} sonunda biriken {show(last.totalSaved)}, harcanan {show(last.totalSpent)}.</p></Card>
     <Card title="Ay ay"><div className="table-wrap" tabIndex={0} role="group" aria-label="Aylık nakit tablosu"><table className="table">
       <thead><tr><th>Ay</th><th className="n">Skor</th><th className="n">Maaş</th><th className="n">Gider</th><th className="n">Artan</th><th className="n">Yatırım</th><th className="n">Net</th><th className="n">Tasarruf</th><th>Durum</th></tr></thead>

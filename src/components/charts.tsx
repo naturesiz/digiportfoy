@@ -1,26 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { ticks, useWidth } from './scale'
 
 export interface Point { label: string; value: number; tip: ReactNode }
-
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(600)
-  useEffect(() => {
-    const o = new ResizeObserver(([e]) => { if (e) setWidth(Math.max(200, e.contentRect.width)) })
-    o.observe(ref.current!)
-    return () => o.disconnect()
-  }, [])
-  return [ref, width] as const
-}
-
-function ticks(min: number, max: number, count = 4) {
-  const span = max - min || 1
-  const raw = span / count, power = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => s >= raw)!
-  const list: number[] = []
-  for (let v = Math.floor(min / step) * step; v < max + step * 0.999; v += step) list.push(Math.abs(v) < step / 1e6 ? 0 : v)
-  return list
-}
 
 export interface Line { name: string; values: Array<number | null> }
 /** İki çizgi arası, örneğin olası sonuçların %90'ı. */
@@ -37,7 +18,7 @@ interface ChartProps {
   /** Kazanç ve kayıp anlatmayan sütunlar tek renktir. */
   neutral?: boolean
 }
-const DASHES = ['6 4', '1.5 4']
+const DASHES = ['6 4', '1.5 4', '10 4 2 4']
 const BANDS = [0.14, 0.2]
 
 /** Zaman grafiği: çizgi ya da sıfırdan iki yana sütun. Dokunma, fare ve ok tuşlarıyla okunur. */
@@ -80,7 +61,7 @@ export function TimeChart({ points, kind, label, format, height = 220, range, ot
         {points.map((p, i) => (points.length - 1 - i) % every === 0 && <text key={i} x={x(i)} y={height - 4} textAnchor="middle">{p.label}</text>)}
         {kind === 'line' ? <>
           {bands.length ? bands.map((b, k) => <path key={b.name} d={`${line(b.high)}${b.low.map((_, i) => b.low.length - 1 - i).map(i => `L${x(i)} ${y(b.low[i]!)}`).join('')}Z`} fill="var(--c-info)" opacity={BANDS[k]} />)
-            : <path d={`${path}L${x(points.length - 1)} ${y(min)}L${x(0)} ${y(min)}Z`} fill="var(--c-info)" opacity={0.1} />}
+            : <path d={`${path}L${x(points.length - 1)} ${y(max <= 0 ? max : min)}L${x(0)} ${y(max <= 0 ? max : min)}Z`} fill="var(--c-info)" opacity={0.1} />}
           {marks.map(m => { const end = x(m.index) > width / 2
             return <g key={m.label}><line x1={x(m.index)} x2={x(m.index)} y1={top} y2={height - bottom} stroke="var(--c-text-3)" strokeDasharray="2 3" />
               <text x={x(m.index) + (end ? -5 : 5)} y={top + 9} textAnchor={end ? 'end' : 'start'}>{m.label}</text></g> })}
@@ -112,7 +93,7 @@ export function Matrix({ label, corner, columns, rows }: {
     <tbody>{rows.map(r => <tr key={r.text}><th scope="row" aria-current={r.current || undefined}>{r.text}</th>{r.cells.map((c, i) => {
       const t = Math.max(-1, Math.min(1, c.tone))
       return <td key={columns[i]!.text} className={r.current && columns[i]!.current ? 'current' : undefined}
-        style={{ background: `color-mix(in srgb, var(--c-${t < 0 ? 'danger' : 'success'}) ${Math.round(6 + Math.abs(t) * 30)}%, var(--c-surface))` }}>{c.text}</td>
+        style={c.text === '–' ? undefined : { background: `color-mix(in srgb, var(--c-${t < 0 ? 'danger' : 'success'}) ${Math.round(6 + Math.abs(t) * 30)}%, var(--c-surface))` }}>{c.text}</td>
     })}</tr>)}</tbody>
   </table></div>
 }
