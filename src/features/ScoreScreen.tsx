@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { monthName, shortMonth, useData } from '../app/data'
+import { amount, monthName, shortMonth, useData } from '../app/data'
 import { ShareBars, TimeChart } from '../components/charts'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Money, Stat } from '../components/ui'
 import { cashMonths, cashSummary, moving, TARGETS, type CashSummary } from '../engine/cashflow'
-import { compact, plain, usd } from '../engine/numbers'
+import { compact, plain } from '../engine/numbers'
 import { monthlyScores, type MonthScore } from '../engine/score'
 import { V6, v6Scores } from '../engine/scoreV6'
 
@@ -32,15 +32,18 @@ const GOALS: Array<{ label: string; hint: string; value: (s: CashSummary) => num
 ]
 
 export default function ScoreScreen() {
-  const { results } = useData()
+  const { results, view, unit } = useData()
+  const show = (v: number) => amount(v, unit)
   const [range, setRange] = useState('12')
-  const cash = cashMonths(results), scores = monthlyScores(results), newScores = v6Scores(results)
+  const inUsd = cashMonths(results), cash = cashMonths(view), scores = monthlyScores(results), newScores = v6Scores(results)
   const header = <AnalysisHeader title="Skor" subtitle="Maaş, gider ve yatırım birlikte nasıl gidiyor" />
   if (!cash.length) return <>{header}<Card><Empty title="Skor için maaş ve gider gerekiyor">Ay kapanışında maaş ve gideri yazınca burası dolar.</Empty></Card></>
   const score = scores.at(-1)!, v6 = newScores.at(-1), last = cash.at(-1)!
   const years = [...new Set(cash.map(m => m.month.slice(0, 4)))].reverse()
   const shown = range === '12' ? cash.slice(-12) : range === 'all' ? cash : cash.filter(m => m.month.startsWith(range))
-  const summary = cashSummary(shown.length ? shown : cash, results)!
+  // Oranlar her iki para biriminde aynı kalsın diye dolardan, tutarlar seçilen para biriminden gelir.
+  const chosen = shown.length ? shown : cash, months = new Set(chosen.map(m => m.month))
+  const summary = cashSummary(inUsd.filter(m => months.has(m.month)), results)!, sums = cashSummary(chosen, view)!
   const byMonth = new Map(scores.map(s => [s.month, s])), skipped = results.length - cash.length
   return <>
     {header}
@@ -58,17 +61,17 @@ export default function ScoreScreen() {
       <p className="field-hint">Dönemin toplam tutarlarından hesaplanır.{skipped > 0 && ` Maaşı ya da gideri yazılmamış ${skipped} ay sayılmaz.`}</p>
     </Card>
     <div className="grid grid-3">
-      <Stat label="Dönemin maaşı">{usd(summary.salary)}</Stat><Stat label="Dönemin gideri">{usd(summary.expenses)}</Stat>
-      <Stat label="Artan ve yatırımdan gelen" hint="Maaştan artan + yatırım getirisi"><Money value={summary.cash} signed /></Stat>
+      <Stat label="Dönemin maaşı">{show(sums.salary)}</Stat><Stat label="Dönemin gideri">{show(sums.expenses)}</Stat>
+      <Stat label="Artan ve yatırımdan gelen" hint="Maaştan artan + yatırım getirisi"><Money value={sums.cash} signed /></Stat>
     </div>
     <Card title="Gider ve maaşın %42’si"><TimeChart kind="line" label="Aylık gider" name="Gider" format={compact}
       others={[{ name: 'Maaşın %42’si', values: cash.map(m => m.salary * TARGETS.expenseShare) }, { name: 'Giderin 6 ay ortalaması', values: cash.map(m => m.average) }]}
-      points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{usd(m.expenses)}</strong>Sınır {usd(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
+      points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
       <p className="field-hint">{cash.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {cash.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
     <Card title="Baştan beri biriken ve harcanan"><TimeChart kind="line" label="Maaştan biriken toplam" name="Maaştan biriken" format={compact}
       others={[{ name: 'Harcanan', values: cash.map(m => m.totalSpent) }]}
-      points={cash.map(m => ({ label: shortMonth(m.month), value: m.totalSaved, tip: <><strong>{usd(m.totalSaved)}</strong>Harcanan {usd(m.totalSpent)}<br />{monthName(m.month)}</> }))} />
-      <p className="field-hint">{monthName(last.month)} sonunda biriken {usd(last.totalSaved)}, harcanan {usd(last.totalSpent)}.</p></Card>
+      points={cash.map(m => ({ label: shortMonth(m.month), value: m.totalSaved, tip: <><strong>{show(m.totalSaved)}</strong>Harcanan {show(m.totalSpent)}<br />{monthName(m.month)}</> }))} />
+      <p className="field-hint">{monthName(last.month)} sonunda biriken {show(last.totalSaved)}, harcanan {show(last.totalSpent)}.</p></Card>
     <Card title="Ay ay"><div className="table-wrap" tabIndex={0} role="group" aria-label="Aylık nakit tablosu"><table className="table">
       <thead><tr><th>Ay</th><th className="n">Skor</th><th className="n">Maaş</th><th className="n">Gider</th><th className="n">Artan</th><th className="n">Yatırım</th><th className="n">Net</th><th className="n">Tasarruf</th><th>Durum</th></tr></thead>
       <tbody>{cash.toReversed().map(m => <tr key={m.month}><td><strong>{shortMonth(m.month)}</strong></td><td className="n">{plain(byMonth.get(m.month)!.score, 1)}</td><td className="n"><Money value={m.salary} /></td><td className="n"><Money value={m.expenses} /></td>

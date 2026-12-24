@@ -4,7 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, BarChart3, CalendarCheck, Home, Layers, Settings } from 'lucide-react'
 import { db } from '../db/db'
 import { clearAll, readAll } from '../db/repo'
-import { Confirm } from '../components/ui'
+import { Confirm, Notice, UnitToggle } from '../components/ui'
+import { startRates } from './rates'
 import { DataContext, useAppData, useData } from './data'
 import { toast, useToast } from './toast'
 import { startSync, useSync } from '../sync/runner'
@@ -38,9 +39,10 @@ const NAV = [
   { to: '/islemler', icon: ArrowLeftRight, label: 'İşlemler' }, { to: '/kapanis', icon: CalendarCheck, label: 'Ay Kapanışı' },
   { to: '/analiz', icon: BarChart3, label: 'Analiz' },
 ]
+const PLANS = [{ to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
 
 function Shell() {
-  const { meta } = useData()
+  const { meta, unit, lira } = useData()
   const { pathname } = useLocation()
   const [clearing, setClearing] = useState(false)
   const sync = useSync(s => s.status)
@@ -49,18 +51,22 @@ function Shell() {
       <aside className="sidebar" aria-label="Kenar çubuğu">
         <div className="brand"><img src="./favicon.svg" className="brand-mark" alt="" /> PORTFÖY</div>
         <nav className="nav" aria-label="Ana menü">
-          {NAV.map(({ to, icon: Icon, label }) => <NavLink key={to} to={to} end={to === '/'} className="nav-item"><Icon /> {label}</NavLink>)}
+          {NAV.map(({ to, icon: Icon, label }) => <NavLink key={to} to={to} end={to === '/' || PLANS.some(p => p.to === pathname)} className="nav-item"><Icon /> {label}</NavLink>)}
         </nav>
-        <div className="sidebar-footer"><NavLink to="/ayarlar" className="nav-item"><Settings /> Ayarlar</NavLink></div>
+        <nav className="nav nav-sub" aria-label="Planlar">
+          {PLANS.map(({ to, label }) => <NavLink key={to} to={to} className="nav-item">{label}</NavLink>)}
+        </nav>
+        <div className="sidebar-footer"><UnitToggle /><NavLink to="/ayarlar" className="nav-item"><Settings /> Ayarlar</NavLink></div>
       </aside>
       <main className="main" id="main">
-        <NavLink to="/ayarlar" className="icon-btn main-settings" aria-label="Ayarlar"><Settings /></NavLink>
+        <div className="main-settings"><UnitToggle short /><NavLink to="/ayarlar" className="icon-btn" aria-label="Ayarlar"><Settings /></NavLink></div>
         <div className="page">
           {meta.get('demo') === true && <div className="notice info">
             <span className="grow"><strong>Örnek veri.</strong> Bu ekrandaki bütün tutarlar uydurmadır.</span>
             <button className="btn btn-secondary btn-sm" onClick={() => setClearing(true)}>Örneği sil</button>
           </div>}
           {(sync === 'missing' || sync === 'failed') && pathname !== '/ayarlar' && <div className="notice"><span>Cihazlar eşitlenemiyor. <Link className="link" to="/ayarlar"><u>Ayarlar’da bak</u></Link></span></div>}
+          {unit === 'TRY' && !lira && <Notice>Bir ayın dolar kuru bilinmediği için ay kapanışları TL’ye çevrilemedi; o tutarlar yanlış görünebilir. Kuru, ayı açıp yaz.</Notice>}
           <Suspense fallback={null}><Outlet /></Suspense>
         </div>
       </main>
@@ -92,6 +98,7 @@ export function App({ router: Router = HashRouter }: { router?: ComponentType<{ 
   const data = useAppData(useLiveQuery(readAll), useLiveQuery(() => db.meta.toArray()))
   const theme = data?.meta.get('theme')
   useEffect(startSync, [])
+  useEffect(startRates, [])
   useEffect(() => { void navigator.storage?.persist?.().catch(() => false) }, [])
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)')

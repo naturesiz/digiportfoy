@@ -113,3 +113,15 @@ export function totals(positions: Position[]) {
     unknown: positions.filter(p => p.realised === null || p.income === null).length,
   }
 }
+
+/** Hesaptaki ürünlerin değeri. Fiyatı ya da alışı eksik ürün varsa null; hiç ürünü olmayan hesap listede yoktur. */
+export function accountValues(transactions: Transaction[], assets: Asset[], prices?: ReadonlyMap<string, PricePoint>, unit: Unit = 'USD', usdTry: number | null = null): Map<string, number | null> {
+  const ids = new Set(transactions.filter(t => t.assetId).map(t => t.accountId))
+  return new Map([...ids].flatMap(id => {
+    const positions = computePositions(transactions.filter(t => t.accountId === id), assets, unit, prices, usdTry)
+    if (positions.some(p => p.issues.length)) return [[id, null] as const]
+    const open = positions.filter(p => p.quantity > 0)
+    if (!open.length) return []
+    return [[id, open.every(p => p.value !== null) ? open.reduce((sum, p) => sum + p.value!, 0) : null] as const]
+  }))
+}

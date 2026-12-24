@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # ABD enflasyonu her ayın ortasında açıklanır; yeni değerle yeniden yayınlanır.
+  # TCMB kuru iş günleri 15.30'da açıklar; aylık kur, enflasyon ve Nasdaq da bu sırada yenilenir.
   schedule:
-    - cron: '0 6 18 * *'
+    - cron: '10 13 * * 1-5'
 permissions:
   contents: read
 concurrency:
@@ -66,6 +66,7 @@ jobs:
         uses: actions/deploy-pages@v4
   live:
     needs: deploy
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

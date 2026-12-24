@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { monthName, useData } from '../app/data'
+import { monthName, useData, useShow } from '../app/data'
 import { TimeChart } from '../components/charts'
-import { AnalysisHeader, PlanDialog, type Spec } from '../components/PlanForm'
-import { Card, Empty, Money, Stat } from '../components/ui'
+import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/PlanForm'
+import { Card, Empty, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
-import { compact, plain, usd } from '../engine/numbers'
+import { compact, plain } from '../engine/numbers'
 import type { RetirementPlan } from '../engine/plans'
 import { retirement, wealthPath, type RetirementCase } from '../engine/retirement'
 
@@ -23,7 +23,8 @@ const SPECS: ReadonlyArray<Spec<Key>> = [
 const NAMES = ['Temkinli', 'Orta', 'İyimser']
 
 export default function RetirementScreen() {
-  const { results, plans } = useData()
+  const { results, plans, unit, closeRate } = useData()
+  const { show, convert } = useShow()
   const [editing, setEditing] = useState(false)
   const plan = plans.find(p => p.id === 'retirement'), r = plan && retirement(results, plan, usCpi)
   const start = <button className={'btn btn-sm ' + (plan ? 'btn-secondary' : 'btn-primary')} onClick={() => setEditing(true)}>{plan ? 'Planı değiştir' : 'Planı yaz'}</button>
@@ -31,33 +32,33 @@ export default function RetirementScreen() {
   const longest = paths?.toSorted((a, b) => b.length - a.length)[0] ?? []
   const main = r?.cases[1]
   return <>
-    <AnalysisHeader title="Emeklilik" subtitle="Bugünkü dolarla, enflasyon düşülmüş">{results.length > 0 && start}</AnalysisHeader>
+    <AnalysisHeader title="Emeklilik" subtitle={unit === 'TRY' && closeRate ? `Bugünkü lirayla, enflasyon düşülmüş; 1 dolar ${plain(closeRate, 2)} ₺` : 'Bugünkü dolarla, enflasyon düşülmüş'}>{results.length > 0 && start}</AnalysisHeader>
     {!results.length ? <Card><Empty title="Emeklilik için bir ay kapanışı gerekiyor">Portföyünün bugünkü değeri oradan alınır.</Empty></Card>
-      : !plan || !r || !main || !paths ? <Card><Empty title="Emeklilik planı yazılmamış">Ne zaman emekli olmak ve ayda ne kadar harcamak istediğini yaz; paranın yetip yetmediği burada çıksın.</Empty></Card> : <>
+      : !plan || !r || !main || !paths ? <Card><Empty title="Emeklilik planı yazılmamış">Ne zaman emekli olmak ve ayda ne kadar harcamak istediğini yaz; paranın yetip yetmediği burada çıksın. <FromFile /></Empty></Card> : <>
         <Card title={r.months ? `${monthName(plan.retireAt)}, ${plain(r.retireAge, 0)} yaşında` : 'Emeklilik ayı geldi'}>
           <div className="stat">{main.ratio === null ? 'Hedef portföyden para gerektirmiyor' : main.ratio >= 1 ? 'Para yetiyor' : `Gerekenin %${plain(Math.floor(main.ratio * 100), 0)} kadarı hazır olacak`}</div>
-          <p className="muted">Orta getiriyle {usd(main.projected)} birikir; ayda {usd(plan.monthlySpend)} için {usd(main.required)} gerekir. Hesap {plan.endAge} yaşına kadardır.</p>
+          <p className="muted">Orta getiriyle {show(main.projected)} birikir; ayda {show(plan.monthlySpend)} için {show(main.required)} gerekir. Hesap {plan.endAge} yaşına kadardır.</p>
         </Card>
         <div className="grid grid-3">
-          <Stat label="Bugünkü gidere kaç yıl yeter?" hint={r.expenses ? `Getiri olmasa; son 12 ay gideri ${usd(r.expenses)}` : 'Son 12 ayın gideri eksik'}>{r.runway === null ? '–' : plain(r.runway, 1) + ' yıl'}</Stat>
+          <Stat label="Bugünkü gidere kaç yıl yeter?" hint={r.expenses ? `Getiri olmasa; son 12 ay gideri ${show(r.expenses)}` : 'Son 12 ayın gideri eksik'}>{r.runway === null ? '–' : plain(r.runway, 1) + ' yıl'}</Stat>
           <Stat label="Hedef harcamaya kaç yıl yeter?" hint="Getiri olmasa, bugün emekli olsan">{plain(r.targetRunway, 1)} yıl</Stat>
-          <Stat label="Hesaba giren aylık katkı" hint={plan.contribution === null ? 'Son 24 ayın ortalaması' : 'Planda yazdığın'}>{usd(r.contribution)}</Stat>
+          <Stat label="Hesaba giren aylık katkı" hint={plan.contribution === null ? 'Son 24 ayın ortalaması' : 'Planda yazdığın'}>{show(r.contribution)}</Stat>
         </div>
         <Card title="Üç getiri varsayımı"><div className="table-wrap"><table className="table">
           <thead><tr><th />{NAMES.map((n, i) => <th key={n} className="n">{n}, %{plain(plan.returns[i]! * 100, 1)}</th>)}</tr></thead>
           <tbody>{([
-            ['Birikecek', 'Emeklilik ayında', c => usd(c.projected)], ['Gereken', 'Emeklilik ayında', c => usd(c.required)],
+            ['Birikecek', 'Emeklilik ayında', c => show(c.projected)], ['Gereken', 'Emeklilik ayında', c => show(c.required)],
             ['Karşılama', 'Birikecek ÷ gereken', c => c.ratio === null ? '–' : plain(c.ratio * 100, 0) + '%'],
-            ['Gereken aylık katkı', 'Hedefi tam tutturmak için', c => c.contribution === null ? '–' : usd(c.contribution)],
+            ['Gereken aylık katkı', 'Hedefi tam tutturmak için', c => c.contribution === null ? '–' : show(c.contribution)],
             ['Hiç eklemesen', 'Bugünkü portföy tek başına gerekenin ne kadarı', c => c.coast === null ? '–' : plain(c.coast * 100, 0) + '%'],
-            ['Bugün emekli olsan gereken', 'Aynı harcamayla', c => usd(c.requiredNow)],
+            ['Bugün emekli olsan gereken', 'Aynı harcamayla', c => show(c.requiredNow)],
           ] as Array<[string, string, (c: RetirementCase) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((c, i) => <td key={i} className="n">{value(c)}</td>)}</tr>)}</tbody>
         </table></div></Card>
         <Card title="Portföy yıllar içinde"><TimeChart kind="line" label="Orta getiriyle yıl yıl portföy" name="Orta" format={compact}
-          others={[{ name: 'Temkinli', values: longest.map((_, i) => paths[0]![i]?.value ?? null) }, { name: 'İyimser', values: longest.map((_, i) => paths[2]![i]?.value ?? null) }]}
-          points={longest.map((p, i) => ({ label: p.month.slice(0, 4), value: paths[1]![i]?.value ?? 0, tip: <><strong>{usd(paths[1]![i]?.value ?? 0)}</strong>Temkinli {usd(paths[0]![i]?.value ?? 0)}<br />İyimser {usd(paths[2]![i]?.value ?? 0)}<br />{monthName(p.month)}</> }))} />
-          <p className="field-hint">{NAMES.map((n, i) => { const end = paths[i]!.at(-1)!; return end.value <= 0 ? `${n}: para ${monthName(end.month)} biter.` : `${n}: ${plan.endAge} yaşında ${usd(end.value)} kalır.` }).join(' ')}</p></Card>
-        {main.contribution !== null && main.contribution > r.contribution && <p className="muted">Orta varsayımda ayda <Money value={main.contribution - r.contribution} /> daha eklersen hedefe ulaşırsın.</p>}
+          others={[{ name: 'Temkinli', values: longest.map((_, i) => convert(paths[0]![i]?.value ?? NaN) || null) }, { name: 'İyimser', values: longest.map((_, i) => convert(paths[2]![i]?.value ?? NaN) || null) }]}
+          points={longest.map((p, i) => ({ label: p.month.slice(0, 4), value: convert(paths[1]![i]?.value ?? 0) ?? 0, tip: <><strong>{show(paths[1]![i]?.value ?? 0)}</strong>Temkinli {show(paths[0]![i]?.value ?? 0)}<br />İyimser {show(paths[2]![i]?.value ?? 0)}<br />{monthName(p.month)}</> }))} />
+          <p className="field-hint">{NAMES.map((n, i) => { const end = paths[i]!.at(-1)!; return end.value <= 0 ? `${n}: para ${monthName(end.month)} biter.` : `${n}: ${plan.endAge} yaşında ${show(end.value)} kalır.` }).join(' ')}</p></Card>
+        {main.contribution !== null && main.contribution > r.contribution && <p className="muted">Orta varsayımda ayda {show(main.contribution - r.contribution)} daha eklersen hedefe ulaşırsın.</p>}
       </>}
     {editing && <PlanDialog title="Emeklilik planı" specs={SPECS} onClose={() => setEditing(false)}
       initial={plan ? { ...plan, low: plan.returns[0], mid: plan.returns[1], high: plan.returns[2] } : { endAge: 90, low: 0.01, mid: 0.02, high: 0.03, pension: 0, pensionAge: 65, reserve: 0 }}

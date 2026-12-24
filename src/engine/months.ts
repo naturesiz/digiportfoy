@@ -112,7 +112,7 @@ export function classResults(results: MonthResult[], accounts: Account[]) {
       c.yearRate = c.yearRate === null || b.base <= 0 ? null : (1 + c.yearRate) * (1 + b.result / b.base) - 1
     }
   }
-  return [...classes.values()].filter(c => c.close || c.month || c.year)
+  return [...classes.values()].filter(c => [c.close, c.month, c.year].some(v => Math.abs(v) >= 0.005))
     .map(c => ({ ...c, share: c.assetClass === PROPERTY || !last.close ? null : c.close / last.close }))
     .sort((a, b) => Number(a.share === null) - Number(b.share === null) || b.close - a.close)
 }

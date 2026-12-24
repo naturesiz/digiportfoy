@@ -27,7 +27,7 @@ test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
   }
   await nav(page, 'Ay Kapanışı')
   await page.locator('.cell-link').first().click()
-  await expect(page.getByText('Önceki aya göre', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /önceki aya göre/ })).toBeVisible()
   await page.screenshot({ path: info.outputPath('Editor.png'), fullPage: true })
   await page.goto('/#/ayarlar')
   await expect(page.getByRole('heading', { level: 1, name: 'Ayarlar' })).toBeVisible()
@@ -66,6 +66,9 @@ test('alış yazılır, ay kapatılır, kâr hem dolar hem TL çıkar', async ({
   await expect(page.getByLabel('Kasa ay sonu değeri')).toHaveValue('1.050,5')
   await page.getByRole('button', { name: 'Ayı kapat' }).click()
   await expect(page.getByRole('link', { name: 'Ekim 2026' })).toBeVisible()
+  // Para birimi bütün uygulamada geçerlidir.
+  await expect(page.getByRole('row').filter({ hasText: 'Ekim 2026' })).toContainText('₺')
+  await page.getByRole('button', { name: 'Dolar', exact: true }).click()
   await expect(page.getByRole('row').filter({ hasText: 'Ekim 2026' })).toContainText('+51 $')
 })
 
@@ -134,7 +137,54 @@ test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
   await d.getByLabel('Vade').fill('12')
   await d.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByRole('heading', { name: 'Uydurma kredi' })).toBeVisible()
+  await page.getByRole('button', { name: 'TL', exact: true }).click()
   await expect(page.getByText('10.000 ₺').first()).toBeVisible()
+})
+
+test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
+  await demo(page)
+  await expect(page.locator('.hero')).toHaveText(/ \$$/)
+  await page.getByRole('button', { name: 'TL', exact: true }).click()
+  await expect(page.locator('.hero')).toHaveText(/ ₺$/)
+  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
+  for (const [button, other] of [['TL', /\d \$/], ['Dolar', /\d ₺/]] as const) {
+    await page.goto('/#/')
+    await page.getByRole('button', { name: button, exact: true }).click()
+    for (const path of paths) {
+      await page.goto('/#/' + path)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await page.waitForTimeout(200)
+      const lines = (await page.locator('.page').innerText()).split('\n').filter(l => other.test(l))
+      // Yalnız ana toplamın ve son kart ekstresinin altında öbür birimdeki karşılığı da yazar.
+      expect(lines.length, path + ': ' + lines.join(' | ')).toBeLessThanOrEqual(path === '' || path === 'analiz/harcama' ? 1 : 0)
+    }
+  }
+  await page.goto('/#/')
+  await page.getByRole('link', { name: /^Kredi/ }).filter({ visible: true }).last().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Kredi' })).toBeVisible()
+})
+
+test('kapanışta fiyatlar ve kur hazır gelir, ürünlerden değer alınır', async ({ page }) => {
+  await page.route('**/kur.json', r => r.fulfill({ json: { '2026-10-05': 40, '2026-10-30': 42 } }))
+  await page.goto('/#/islemler')
+  await page.getByRole('button', { name: 'Yeni işlem' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByLabel('Tarih').fill('2026-10-06')
+  await d.getByLabel('Kod').fill('UYD')
+  await d.getByLabel('Fiyatının para birimi').selectOption('TRY')
+  await d.getByLabel('Yeni hesabın adı').fill('Kasa')
+  await d.getByLabel('Adet').fill('10')
+  await d.getByLabel('Birim fiyat').fill('400')
+  await expect(d.getByLabel('O günkü USD/TL kuru')).toHaveValue('40')
+  await expect(d.getByText('5 Eki 2026')).toBeVisible()
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(d).toBeHidden()
+  await page.goto('/#/kapanis/2026-10')
+  await expect(page.getByLabel('Ay sonu USD/TL kuru')).toHaveValue('42')
+  await page.getByLabel('Fiyat listesi yapıştır').fill('UYD\t840')
+  await expect(page.getByLabel('UYD ay sonu fiyatı')).toHaveValue('840')
+  await page.getByRole('button', { name: 'Kasa, ürünlerden gelen değeri yaz' }).click()
+  await expect(page.getByLabel('Kasa ay sonu değeri')).toHaveValue('200')
 })
 
 test('internetsiz açılır', async ({ page, context }) => {

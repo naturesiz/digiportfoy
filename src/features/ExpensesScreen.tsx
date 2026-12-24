@@ -1,51 +1,56 @@
 import { useState } from 'react'
-import { monthName, shortMonth, useData } from '../app/data'
+import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { toast } from '../app/toast'
 import { ShareBars, TimeChart } from '../components/charts'
-import { AnalysisHeader } from '../components/PlanForm'
+import { AnalysisHeader, FromFile } from '../components/PlanForm'
 import { Card, Confirm, Dialog, Empty, Field, Money, Notice, Stat } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { deleteExpenses, saveExpenses } from '../db/repo'
 import { expenseMonths, expensesBy, hasSpending, readExpenseCsv, readExpenseJson, readExpenseSheet, type ExpensePlan } from '../engine/expenses'
 import { usdTryRates } from '../engine/market'
-import { compact, plain, signedUsd, usd } from '../engine/numbers'
+import { compact, plain, usd } from '../engine/numbers'
 import { readXlsx } from '../engine/xlsx'
 
 const GROUPS = [['category', 'Kategori'], ['holder', 'Kart sahibi'], ['card', 'Kart']] as const
 const lira = (v: number) => plain(v, 0) + ' ₺'
 
 export default function ExpensesScreen() {
-  const { expenses, results, meta, today } = useData()
+  const { expenses, results, meta, today, unit, usdTry, lira: closing } = useData()
   const [open, setOpen] = useState<'import' | 'clear' | null>(null)
   const [picked, setPicked] = useState('12')
   const [group, setGroup] = useState<'category' | 'holder' | 'card'>('category')
   const real = expenses.filter(hasSpending).toSorted((a, b) => a.month < b.month ? -1 : 1), summary = expenseMonths(expenses, usdTryRates, results)
   const spent = summary.filter(s => real.some(m => m.month === s.month)), planned = summary.filter(s => s.planned > 0 && s.month >= today.slice(0, 7))
   const shown = picked === '12' ? real.slice(-12) : real.filter(m => m.month === picked)
-  const groups = expensesBy(shown, group, usdTryRates), total = groups.reduce((s, g) => s + g.tl, 0)
-  const rows = shown.flatMap(m => m.rows.filter(r => r.kind === 'spend')).toSorted((a, b) => b.amount - a.amount).slice(0, 15)
-  const last = spent.at(-1), twelve = spent.slice(-12), known = twelve.filter(s => s.usd !== null)
+  // Ortalaması henüz yayınlanmamış ay bugünün kuruyla çevrilir.
+  const rates = { ...usdTryRates, ...usdTry && Object.fromEntries(expenses.filter(m => !usdTryRates[m.month]).map(m => [m.month, { average: usdTry, end: usdTry }])) }
+  /** TL tutarın seçilen para birimindeki hâli. */
+  const own = (v: number, month: string) => unit === 'TRY' ? v : rates[month] ? v / rates[month].average : 0
+  const write = (v: number) => amount(v, unit), other = (tl: number, month: string) => unit === 'TRY' ? rates[month] ? usd(tl / rates[month].average) : undefined : lira(tl)
+  const groups = expensesBy(shown, group, rates).map(g => ({ label: g.label, value: unit === 'TRY' ? g.tl : g.usd ?? 0 })), total = groups.reduce((s, g) => s + g.value, 0)
+  const rows = shown.flatMap(m => m.rows.filter(r => r.kind === 'spend').map(r => ({ ...r, own: own(r.amount, m.month) }))).toSorted((a, b) => b.own - a.own).slice(0, 15)
+  const last = spent.at(-1), twelve = spent.slice(-12)
   const demo = meta.get('demo') === true
   return <>
     <AnalysisHeader title="Harcama" subtitle="Kart hareketlerinden, para nereye gidiyor"><button className="btn btn-primary btn-sm" disabled={demo} onClick={() => setOpen('import')}>Döküm yükle</button></AnalysisHeader>
-    {!last ? <Card><Empty title="Kart hareketi yok">Excel ya da CSV dökümünü yükle. Tarih, Açıklama, Tutar (TL) ve Dönem sütunları gerekiyor.</Empty></Card> : <>
+    {!last ? <Card><Empty title="Kart hareketi yok">Excel ya da CSV dökümünü yükle. Tarih, Açıklama, Tutar (TL) ve Dönem sütunları gerekiyor. <FromFile /></Empty></Card> : <>
       <div className="grid grid-3">
-        <Stat label={monthName(last.month)} hint={last.usd === null ? 'O ayın kuru henüz yok' : usd(last.usd)}>{lira(last.tl)}</Stat>
-        <Stat label={`Aylık ortalama, son ${twelve.length} ay`} hint={known.length ? usd(known.reduce((s, m) => s + m.usd!, 0) / known.length) : undefined}>{lira(twelve.reduce((s, m) => s + m.tl, 0) / twelve.length)}</Stat>
-        <Stat label="Sıradaki taksitler" hint={planned.length ? `${monthName(planned[0]!.month)} – ${monthName(planned.at(-1)!.month)}` : 'Kayıtlı taksit yok'}>{lira(planned.reduce((s, m) => s + m.planned, 0))}</Stat>
+        <Stat label={monthName(last.month)} hint={other(last.tl, last.month)}>{write(own(last.tl, last.month))}</Stat>
+        <Stat label={`Aylık ortalama, son ${twelve.length} ay`}>{write(twelve.reduce((s, m) => s + own(m.tl, m.month), 0) / twelve.length)}</Stat>
+        <Stat label="Sıradaki taksitler" hint={planned.length ? `${monthName(planned[0]!.month)} – ${monthName(planned.at(-1)!.month)}` : 'Kayıtlı taksit yok'}>{write(planned.reduce((s, m) => s + own(m.planned, m.month), 0))}</Stat>
       </div>
-      <Card title="Ay ay harcama, ₺"><TimeChart kind="line" label="Aylık kart harcaması" format={compact}
-        points={spent.map(s => ({ label: shortMonth(s.month), value: s.tl, tip: <><strong>{lira(s.tl)}</strong>{s.usd !== null && <>{usd(s.usd)}<br /></>}{monthName(s.month)}</> }))} />
+      <Card title={`Ay ay harcama, ${unit === 'TRY' ? '₺' : '$'}`}><TimeChart kind="line" label="Aylık kart harcaması" format={compact}
+        points={spent.map(s => ({ label: shortMonth(s.month), value: own(s.tl, s.month), tip: <><strong>{write(own(s.tl, s.month))}</strong>{other(s.tl, s.month)}<br />{monthName(s.month)}</> }))} />
         <p className="field-hint">İadeler düşülmüştür. Kart borcu ödemesi ve gelecek taksitler sayılmaz.</p></Card>
       <Card title="Nereye gitti?" action={<select className="select" style={{ width: 'auto' }} aria-label="Dönem" value={picked} onChange={e => setPicked(e.target.value)}>
         <option value="12">Son {Math.min(12, real.length)} ay</option>{real.toReversed().map(m => <option key={m.month} value={m.month}>{monthName(m.month)}</option>)}</select>}>
         <div className="segmented" role="group" aria-label="Gruplama" style={{ marginBottom: 'var(--space-3)' }}>{GROUPS.map(([k, label]) => <button key={k} aria-pressed={group === k} onClick={() => setGroup(k)}>{label}</button>)}</div>
-        <ShareBars items={groups.map(g => ({ label: g.label, share: Math.max(0, total ? g.tl / total : 0), text: `${plain(total ? g.tl / total * 100 : 0, 1)}% · ${lira(g.tl)}` }))} />
+        <ShareBars items={groups.map(g => ({ label: g.label, share: Math.max(0, total ? g.value / total : 0), text: `${plain(total ? g.value / total * 100 : 0, 1)}% · ${write(g.value)}` }))} />
       </Card>
-      <Card title="En büyük harcamalar"><div className="table-wrap"><table className="table"><tbody>{rows.map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[r.date, r.category, r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n">{lira(r.amount)}</td></tr>)}</tbody></table></div></Card>
+      <Card title="En büyük harcamalar"><div className="table-wrap"><table className="table"><tbody>{rows.map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[r.date, r.category, r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n">{write(r.own)}</td></tr>)}</tbody></table></div></Card>
       {spent.some(s => s.recorded !== null) && <Card title="Ay kapanışındaki giderle karşılaştırma"><div className="table-wrap"><table className="table">
         <thead><tr><th>Ay</th><th className="n">Karttan</th><th className="n">Kapanışta yazdığın</th><th className="n">Fark</th></tr></thead>
-        <tbody>{spent.filter(s => s.recorded !== null).slice(-12).reverse().map(s => <tr key={s.month}><td><strong>{shortMonth(s.month)}</strong></td><td className="n"><Money value={s.usd} /></td><td className="n"><Money value={s.recorded} /></td><td className="n">{s.usd === null ? '–' : signedUsd(s.recorded! - s.usd)}</td></tr>)}</tbody>
+        <tbody>{spent.filter(s => s.recorded !== null).slice(-12).reverse().map(s => ({ ...s, card: s.usd === null ? null : unit === 'TRY' ? s.tl : s.usd, mine: unit === 'TRY' ? s.recorded! * (closing?.average(s.month) ?? NaN) : s.recorded! })).map(s => <tr key={s.month}><td><strong>{shortMonth(s.month)}</strong></td><td className="n"><Money value={s.card} /></td><td className="n"><Money value={s.mine} /></td><td className="n">{s.card === null ? '–' : signedAmount(s.mine - s.card, unit)}</td></tr>)}</tbody>
       </table></div><p className="field-hint">Fark, karttan geçmeyen gider olabilir: nakit, havale, kira.</p></Card>}
       <div className="actions"><button className="btn btn-danger btn-sm" onClick={() => setOpen('clear')}>Kart hareketlerini sil</button></div>
     </>}

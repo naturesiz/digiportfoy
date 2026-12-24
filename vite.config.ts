@@ -34,7 +34,9 @@ export default defineConfig({
           { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html', cleanupOutdatedCaches: true },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html', cleanupOutdatedCaches: true,
+        // Günlük kurlar sürümden bağımsız yenilenir; internet yoksa son okunan kullanılır.
+        runtimeCaching: [{ urlPattern: /\/kur\.json$/, handler: 'NetworkFirst', options: { cacheName: 'kur', networkTimeoutSeconds: 5 } }] },
     }),
     {
       name: 'portfoy-csp',

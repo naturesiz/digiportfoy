@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { toast } from '../app/toast'
 import { parseInput, plain } from '../engine/numbers'
 import { Dialog, Field, Notice, NumberInput, PageHeader } from './ui'
@@ -12,6 +12,9 @@ export function AnalysisHeader({ title, subtitle, children }: { title: string; s
     <nav className="subnav" aria-label="Analiz sayfaları">{PAGES.map(([to, label]) => <NavLink key={to} to={'/analiz' + to} end className="chip">{label}</NavLink>)}</nav>
   </>
 }
+
+/** Boş plan ekranlarında: aynı bilgiler Numbers dosyasıyla da gelebilir. */
+export const FromFile = () => <>Numbers aktarım dosyan varsa hepsi birlikte de gelir: <Link className="link" to="/ayarlar"><u>Ayarlar, Dosya aç</u></Link>.</>
 
 /** `rate` yüzde olarak yazılır, 0,01 = %1 olarak saklanır. `empty` alan boş bırakılabilir ve null olur. */
 export interface Spec<K extends string> { key: K; label: string; kind: 'number' | 'rate' | 'month' | 'text'; hint?: string; empty?: boolean; signed?: boolean }

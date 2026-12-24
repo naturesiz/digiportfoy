@@ -1,11 +1,22 @@
 import { createContext, useContext, useMemo } from 'react'
+import { liraMonths, type LiraRates } from '../engine/lira'
+import { rateOn, usdTryRates } from '../engine/market'
 import { computeMonths, propertyIds, type MonthResult } from '../engine/months'
 import type { Unit } from '../engine/positions'
+import { signedUsd, usd } from '../engine/numbers'
 import type { Data } from '../db/repo'
+import { useRates } from './rates'
 
 export interface AppData extends Data {
+  /** Dolar olarak ay kapanışları; oranlar, skor ve planlar bunlarla hesaplanır. */
   results: MonthResult[]
+  /** Aynı kapanışlar, seçilen para biriminde. */
+  view: MonthResult[]
+  lira: LiraRates | null
+  /** Son kapanışın kuru. */
+  closeRate: number | null
   meta: Map<string, unknown>
+  /** Bugünün kuru. */
   usdTry: number | null
   unit: Unit
   today: string
@@ -23,18 +34,36 @@ export function localToday(now = new Date()) {
 }
 
 export function useAppData(data: Data | undefined, meta: Array<{ key: string; value: unknown }> | undefined): AppData | null {
+  const daily = useRates()
   return useMemo(() => {
     if (!data || !meta) return null
     const map = new Map(meta.map(m => [m.key, m.value]))
-    const results = computeMonths(data.months, propertyIds(data.accounts))
+    const property = propertyIds(data.accounts), results = computeMonths(data.months, property), today = localToday(), last = results.at(-1)
+    const lira = liraMonths(data.months, usdTryRates), unit = map.get('unit') === 'TRY' ? 'TRY' : 'USD'
     const rate = map.get('usdTry')
     return {
-      ...data, accounts: data.accounts.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')), results, meta: map, today: localToday(),
-      usdTry: typeof rate === 'number' ? rate : results.findLast(r => r.record.usdTry)?.record.usdTry ?? null,
-      unit: map.get('unit') === 'TRY' ? 'TRY' : 'USD',
+      ...data, accounts: data.accounts.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')), results, meta: map, today, unit,
+      view: unit === 'TRY' && lira ? computeMonths(lira.months, property) : results, lira: lira?.rates ?? null, closeRate: last && lira ? lira.rates.end(last.month) : null,
+      usdTry: rateOn(daily, today)?.rate ?? (typeof rate === 'number' ? rate : results.findLast(r => r.record.usdTry)?.record.usdTry ?? null),
     }
-  }, [data, meta])
+  }, [data, meta, daily])
 }
+
+/** Dolar olarak hesaplanan bir tutarı seçilen para biriminde yazar. Kur verilmezse son kapanışın kuru kullanılır. */
+export function useShow() {
+  const { unit, closeRate, usdTry } = useData()
+  const fallback = closeRate ?? usdTry
+  const convert = (v: number, rate = fallback) => unit === 'USD' ? v : rate ? v * rate : null
+  const write = (format: (v: number) => string) => (v: number, rate?: number | null) => {
+    const n = convert(v, rate ?? fallback)
+    return n === null ? '–' : inUnit(format(n), unit)
+  }
+  return { unit, convert, show: write(v => usd(v)), signed: write(v => signedUsd(v)) }
+}
+const inUnit = (text: string, unit: Unit) => unit === 'TRY' ? text.replace('$', '₺') : text
+/** Zaten seçilen para biriminde olan tutar. */
+export const amount = (v: number, unit: Unit) => inUnit(usd(v), unit)
+export const signedAmount = (v: number, unit: Unit) => inUnit(signedUsd(v), unit)
 
 const monthFormat = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const shortFormat = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: '2-digit', timeZone: 'UTC' })

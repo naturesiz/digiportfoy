@@ -46,6 +46,16 @@ export function classWeights(result: MonthResult, accounts: Account[]) {
   return totals
 }
 
+/** Her sınıfın TL'ye bağlı payı; payı yazılmamış hesap dolar sayılır. */
+export function liraWeights(result: MonthResult, accounts: Account[], weights: ReadonlyMap<string, number>) {
+  const byId = new Map(accounts.map(a => [a.id, a])), shares = new Map<string, number>()
+  for (const row of result.rows) {
+    const a = byId.get(row.accountId), total = a && weights.get(a.assetClass)
+    if (a && total && row.close > 0) shares.set(a.assetClass, (shares.get(a.assetClass) ?? 0) + row.close * (a.tlShare ?? 0) / total)
+  }
+  return shares
+}
+
 export interface RiskModel {
   expected: number; risk: number; sharpe: number | null
   monthlyRisk: number; monthlySharpe: number | null

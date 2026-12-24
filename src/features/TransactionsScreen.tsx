@@ -1,16 +1,21 @@
 import { useState } from 'react'
-import { useData } from '../app/data'
+import { dateName, useData } from '../app/data'
+import { useRates } from '../app/rates'
 import { toast } from '../app/toast'
 import { Card, Confirm, Dialog, Empty, Field, Notice, NumberInput, PageHeader } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { deleteTransaction, saveTransaction } from '../db/repo'
+import { rateOn } from '../engine/market'
 import { parseInput, plain, readAs, usd } from '../engine/numbers'
+import { byDate, computePositions } from '../engine/positions'
 import { ASSET_CLASSES, ASSET_TYPES, TX_TYPES, type Account, type Asset, type Transaction, type TxType } from '../engine/types'
 import { LedgerRow } from './LedgerRow'
 import { TYPE_NAMES } from './typeNames'
 
 const PAGE = 100
 const CURRENCIES = ['USD', 'TRY', 'EUR', 'GBP']
+/** Birden çok seçenek varsa seçim kullanıcınındır; yanlış hesaba yazılmasın. */
+const only = (list: { id: string }[]) => list.length > 1 ? '' : list[0]?.id ?? 'new'
 
 export default function TransactionsScreen() {
   const { transactions, assets } = useData()
@@ -41,16 +46,18 @@ export default function TransactionsScreen() {
 }
 
 function TransactionForm({ initial, onClose }: { initial: Transaction | null; onClose: () => void }) {
-  const { accounts, assets, today } = useData()
+  const { accounts, assets, transactions, today } = useData()
+  const rates = useRates()
   const sorted = [...assets].sort((a, b) => a.ticker.localeCompare(b.ticker, 'tr'))
   const [f, setF] = useState(() => ({
     type: initial?.type ?? 'buy' as TxType, date: initial?.date ?? today,
-    accountId: initial?.accountId ?? accounts[0]?.id ?? 'new', accountName: '', accountClass: 'Diğer',
-    toAccountId: initial?.toAccountId ?? '', assetId: initial?.assetId ?? sorted[0]?.id ?? 'new',
+    accountId: initial?.accountId ?? only(accounts), accountName: '', accountClass: 'Diğer',
+    toAccountId: initial?.toAccountId ?? '', assetId: initial?.assetId ?? only(sorted),
     ticker: '', name: '', assetClass: 'ABD hissesi', newCurrency: 'USD',
     quantity: initial ? plain(initial.quantity, 10) : '', price: initial ? plain(initial.price, 10) : '',
     fee: initial?.fee ? plain(initial.fee, 10) : '', currency: initial?.currency ?? 'USD',
-    fx: initial && initial.currency !== 'USD' ? plain(initial.fx, 10) : '', usdTry: initial?.usdTry ? plain(initial.usdTry, 10) : '',
+    fx: initial && initial.currency !== 'USD' ? plain(initial.fx, 10) : '', // null: elle yazılmadı, günün kuru gösterilir.
+    usdTry: initial ? initial.usdTry ? plain(initial.usdTry, 10) : '' : null as string | null,
     note: initial?.note ?? '',
   }))
   const [deleting, setDeleting] = useState(false)
@@ -62,16 +69,26 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
   // Eski kaydın para birimi korunur; ürün değişirse ürününki geçerlidir.
   const currency = !withAsset ? f.currency : f.assetId === 'new' ? f.newCurrency : initial && initial.assetId === f.assetId ? initial.currency : asset?.currency ?? 'USD'
   const other = currency !== 'USD' && currency !== 'TRY'
-  const lira = f.usdTry.trim() ? parseInput(f.usdTry) : null
+  const official = rateOn(rates, f.date), usdTry = f.usdTry ?? (official ? plain(official.rate, 6) : '')
+  const lira = usdTry.trim() ? parseInput(usdTry) : null
   const fx = currency === 'USD' ? 1 : currency === 'TRY' ? lira : parseInput(f.fx)
   const quantity = parseInput(f.quantity), price = single ? 1 : parseInput(f.price), fee = f.fee.trim() ? parseInput(f.fee) : 0
   const total = quantity !== null && price !== null && fx ? quantity * price / fx : null
 
+  const held = f.type === 'sell' && asset ? computePositions(transactions.filter(t => t.assetId === asset.id && t.date <= f.date && t.id !== initial?.id), [asset])[0]!.quantity : null
+  /** Ürün en son hangi hesapta işlem gördüyse o hesap gelir. */
+  const pick = (assetId: string) => {
+    const last = transactions.filter(t => t.assetId === assetId).sort(byDate).at(-1)
+    set(last ? { assetId, accountId: last.accountId } : { assetId })
+  }
+
   const save = () => run(async () => {
+    if (withAsset && !f.assetId) throw new Error('Ürünü seç.')
+    if (!f.accountId) throw new Error('Hesabı seç.')
     if (quantity === null || quantity < 0) throw new Error(single ? 'Tutarı yaz.' : 'Adedi yaz.')
     if (price === null || price < 0) throw new Error('Birim fiyatı yaz.')
     if (fee === null || fee < 0) throw new Error('Komisyon okunamadı.')
-    if (f.usdTry.trim() && !(lira && lira > 0)) throw new Error('USD/TL kuru okunamadı.')
+    if (usdTry.trim() && !(lira && lira > 0)) throw new Error('USD/TL kuru okunamadı.')
     if (!fx || fx <= 0) throw new Error(currency === 'TRY' ? 'TL işlemde o günkü USD/TL kuru gerekli.' : `1 USD kaç ${currency}, yaz.`)
     const now = Date.now()
     let account: Account | undefined, created: Asset | undefined
@@ -100,8 +117,8 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
     {f.type === 'snapshot' && <p className="muted">Devir, bir ürünün geçmişini tek tek yazmak yerine o günkü adedi ve ortalama maliyetiyle başlatır. Daha eski işlemlerin yerine geçer.</p>}
     <div className="form-grid">
       <Field label="Tarih">{id => <input id={id} className="input" type="date" max={today} value={f.date} onChange={e => set({ date: e.target.value })} />}</Field>
-      {withAsset && <Field label="Ürün">{id => <select id={id} className="select" value={f.assetId} onChange={e => set({ assetId: e.target.value })}>
-        {sorted.map(a => <option key={a.id} value={a.id}>{a.ticker} · {a.name}</option>)}<option value="new">Yeni ürün…</option></select>}</Field>}
+      {withAsset && <Field label="Ürün">{id => <select id={id} className="select" value={f.assetId} onChange={e => pick(e.target.value)}>
+        {!f.assetId && <option value="">Seç</option>}{sorted.map(a => <option key={a.id} value={a.id}>{a.ticker} · {a.name}</option>)}<option value="new">Yeni ürün…</option></select>}</Field>}
       {withAsset && f.assetId === 'new' && <>
         <Field label="Kod" hint="AAPL, ALTIN gibi">{id => <input id={id} className="input" autoCapitalize="characters" value={f.ticker} onChange={e => set({ ticker: e.target.value })} />}</Field>
         <Field label="Ad">{id => <input id={id} className="input" value={f.name} onChange={e => set({ name: e.target.value })} />}</Field>
@@ -109,7 +126,7 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
         <Field label="Fiyatının para birimi">{id => <select id={id} className="select" value={f.newCurrency} onChange={e => set({ newCurrency: e.target.value })}>{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select>}</Field>
       </>}
       <Field label={f.type === 'transfer' ? 'Çıkan hesap' : 'Hesap'}>{id => <select id={id} className="select" value={f.accountId} onChange={e => set({ accountId: e.target.value })}>
-        {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="new">Yeni hesap…</option></select>}</Field>
+        {!f.accountId && <option value="">Seç</option>}{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="new">Yeni hesap…</option></select>}</Field>
       {f.accountId === 'new' && <>
         <Field label="Yeni hesabın adı">{id => <input id={id} className="input" value={f.accountName} onChange={e => set({ accountName: e.target.value })} />}</Field>
         <Field label="Hesabın sınıfı">{id => <select id={id} className="select" value={f.accountClass} onChange={e => set({ accountClass: e.target.value })}>{ASSET_CLASSES.map(c => <option key={c}>{c}</option>)}</select>}</Field>
@@ -117,11 +134,11 @@ function TransactionForm({ initial, onClose }: { initial: Transaction | null; on
       {f.type === 'transfer' && <Field label="Giren hesap">{id => <select id={id} className="select" value={f.toAccountId} onChange={e => set({ toAccountId: e.target.value })}>
         <option value="">Seç</option>{accounts.filter(a => a.id !== f.accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}</Field>}
       {!withAsset && <Field label="Para birimi">{id => <select id={id} className="select" value={f.currency} onChange={e => set({ currency: e.target.value })}>{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select>}</Field>}
-      <Field label={single ? `Tutar (${currency})` : 'Adet'} hint={readAs(f.quantity)}>{id => <NumberInput id={id} value={f.quantity} onChange={v => set({ quantity: v })} />}</Field>
+      <Field label={single ? `Tutar (${currency})` : 'Adet'} hint={[held !== null && `Elde ${plain(held, 8)}`, readAs(f.quantity)].filter(Boolean).join('. ') || undefined}>{id => <NumberInput id={id} value={f.quantity} onChange={v => set({ quantity: v })} />}</Field>
       {!single && <Field label={f.type === 'snapshot' ? `Ortalama maliyet (${currency})` : `Birim fiyat (${currency})`} hint={readAs(f.price)}>{id => <NumberInput id={id} value={f.price} onChange={v => set({ price: v })} />}</Field>}
       {(f.type === 'buy' || f.type === 'sell') && <Field label={`Komisyon (${currency})`}>{id => <NumberInput id={id} value={f.fee} onChange={v => set({ fee: v })} />}</Field>}
       {other && <Field label={`1 USD kaç ${currency}`}>{id => <NumberInput id={id} value={f.fx} onChange={v => set({ fx: v })} />}</Field>}
-      <Field label="O günkü USD/TL kuru" hint={currency === 'TRY' ? 'Dolar karşılığı için gerekli' : 'TL kâr/zararını görmek için yaz'}>{id => <NumberInput id={id} value={f.usdTry} onChange={v => set({ usdTry: v })} />}</Field>
+      <Field label="O günkü USD/TL kuru" hint={official ? `TCMB satış, ${dateName(official.date)}: ${plain(official.rate, 4)}` : currency === 'TRY' ? 'Dolar karşılığı için gerekli' : 'TL kâr/zararını görmek için yaz'}>{id => <NumberInput id={id} value={usdTry} onChange={v => set({ usdTry: v })} />}</Field>
       <Field label="Not">{id => <input id={id} className="input" maxLength={500} value={f.note} onChange={e => set({ note: e.target.value })} />}</Field>
     </div>
     {total !== null && <p className="muted">Tutar: <strong>{usd(total, 2)}</strong>{lira ? `, ${plain(total * lira, 2)} ₺` : ''}</p>}

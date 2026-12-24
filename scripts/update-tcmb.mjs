@@ -1,4 +1,5 @@
 // TCMB döviz satış kurunu (ay ortalaması ve ay sonu) ve TÜFE aylık değişimini yeniler: node scripts/update-tcmb.mjs
+// Günlük kurlar public/kur.json dosyasına yazılır; uygulama bunu açılışta okur, yeni sürüm gerekmez.
 // Yalnız eksik ve bitmiş aylar istenir; değer inandırıcı değilse dosyaya dokunulmaz.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
@@ -25,21 +26,33 @@ async function daily(year, month, day) {
   return Number(usd[1])
 }
 
-async function monthly(key) {
-  const [year, month] = key.split('-').map(Number)
-  const days = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, i) => i + 1)
-    .filter(d => new Date(Date.UTC(year, month - 1, d)).getUTCDay() % 6 !== 0)
-  const rates = (await Promise.all(days.map(d => daily(year, month, d)))).filter(r => r !== null)
-  if (rates.length < 10) throw new Error(`${key} için yalnız ${rates.length} kur bulundu`)
-  return { average: Number((rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(6)), end: rates.at(-1) }
-}
-
 const now = new Date()
 const current = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}`
+const dailyFile = new URL('../public/kur.json', import.meta.url)
+/** Yayınlanmış her iş günü; yalnız son bilinenden sonraki günler istenir. */
+const days = existsSync(dailyFile) ? JSON.parse(readFileSync(dailyFile, 'utf8')) : {}
+const wanted = []
+for (let t = Date.parse(Object.keys(days).at(-1) ?? '2019-12-31') + 864e5; t <= now.getTime(); t += 864e5) {
+  if (new Date(t).getUTCDay() % 6 !== 0) wanted.push(new Date(t).toISOString().slice(0, 10))
+}
+for (let i = 0; i < wanted.length; i += 25) {
+  const part = wanted.slice(i, i + 25)
+  const rates = await Promise.all(part.map(d => daily(...d.split('-').map(Number))))
+  part.forEach((d, j) => { if (rates[j] !== null) days[d] = rates[j] })
+}
+let last = null
+for (const [day, rate] of Object.entries(days)) {
+  if (!(rate > 0) || last && Math.abs(rate / last - 1) > 0.3) throw new Error('İnandırıcı olmayan kur: ' + day)
+  last = rate
+}
+
 const usdTry = { ...known.usdTry }
 for (let y = 2020, m = 1; `${y}-${pad(m)}` < current; m === 12 ? (y++, m = 1) : m++) {
   const key = `${y}-${pad(m)}`
-  if (!usdTry[key]) usdTry[key] = await monthly(key)
+  if (usdTry[key]) continue
+  const rates = Object.keys(days).filter(d => d.startsWith(key)).map(d => days[d])
+  if (rates.length < 10) throw new Error(`${key} için yalnız ${rates.length} kur bulundu`)
+  usdTry[key] = { average: Number((rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(6)), end: rates.at(-1) }
 }
 let previous = null
 for (const key of Object.keys(usdTry).sort()) {
@@ -47,6 +60,8 @@ for (const key of Object.keys(usdTry).sort()) {
   if (!(average > 0) || Math.abs(end / average - 1) > 0.6 || previous && Math.abs(average / previous - 1) > 0.6) throw new Error('İnandırıcı olmayan kur: ' + key)
   previous = average
 }
+
+writeFileSync(dailyFile, JSON.stringify(days) + '\n')
 
 const page = (await (await get('https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/istatistikler/enflasyon+verileri/tuketici+fiyatlari')).text())
   .replace(/<[^>]+>/g, ' ')

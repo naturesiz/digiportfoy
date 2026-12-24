@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
-import { parseInput, percent, signedUsd, usd } from '../engine/numbers'
+import { amount, signedAmount, useData } from '../app/data'
+import { parseInput, percent } from '../engine/numbers'
 import type { Unit } from '../engine/positions'
 import { setMeta } from '../db/repo'
 import { useAction } from './useAction'
@@ -31,14 +32,12 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   return <div className="empty"><strong>{title}</strong>{children}</div>
 }
 
-const money = (v: number, unit: Unit, signed: boolean) =>
-  (signed ? signedUsd(v) : usd(v)).replace('$', unit === 'TRY' ? '₺' : '$')
-
-/** Tutar; bilinmiyorsa çizgi. İşaret her zaman yazılır, anlam renkte kalmaz. */
-export function Money({ value, unit = 'USD', signed = false }: { value: number | null; unit?: Unit; signed?: boolean }) {
+/** Tutar, verilmezse seçilen para biriminde; bilinmiyorsa çizgi. İşaret her zaman yazılır, anlam renkte kalmaz. */
+export function Money({ value, unit: given, signed = false }: { value: number | null; unit?: Unit; signed?: boolean }) {
+  const { unit: chosen } = useData(), unit = given ?? chosen
   if (value === null) return <span className="subtle">–</span>
   const v = Math.abs(value) < 0.5 ? 0 : value
-  return <span className={signed && v ? v > 0 ? 'up' : 'down' : undefined}>{money(v, unit, signed)}</span>
+  return <span className={'amount' + (signed && v ? v > 0 ? ' up' : ' down' : '')}>{(signed ? signedAmount : amount)(v, unit)}</span>
 }
 export function Rate({ value }: { value: number | null }) {
   return <span className={value ? value > 0 ? 'up' : 'down' : 'subtle'}>{percent(value)}</span>
@@ -47,11 +46,13 @@ export function Stat({ label, children, hint }: { label: string; children: React
   return <div className="card"><div className="stat-label">{label}</div><div className="stat">{children}</div>{hint && <div className="field-hint">{hint}</div>}</div>
 }
 
-export function UnitToggle({ unit }: { unit: Unit }) {
+/** Bütün ekranlardaki tutarların para birimi. */
+export function UnitToggle({ short }: { short?: boolean }) {
+  const { unit } = useData()
   return (
-    <div className="segmented" role="group" aria-label="Para birimi">
+    <div className="segmented unit-toggle" role="group" aria-label="Para birimi">
       {(['USD', 'TRY'] as const).map(u => (
-        <button key={u} type="button" aria-pressed={unit === u} onClick={() => void setMeta('unit', u)}>{u === 'USD' ? 'Dolar' : 'TL'}</button>
+        <button key={u} type="button" aria-label={u === 'USD' ? 'Dolar' : 'TL'} aria-pressed={unit === u} onClick={() => void setMeta('unit', u)}>{short ? u === 'USD' ? '$' : '₺' : u === 'USD' ? 'Dolar' : 'TL'}</button>
       ))}
     </div>
   )

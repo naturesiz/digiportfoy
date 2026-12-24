@@ -7,6 +7,16 @@ export interface MonthRate { average: number; end: number }
 
 /** TCMB döviz satış kuru: ayın ortalaması ve son iş günü. Ay bitmeden yayınlanmaz. */
 export const usdTryRates: Readonly<Record<string, MonthRate>> = tcmb.usdTry
+export interface DayRate { date: string; rate: number }
+/** O günün kuru; tatilde ya da bülten henüz çıkmadıysa ondan önceki son iş gününün kuru. */
+export function rateOn(rates: Readonly<Record<string, number>>, date: string): DayRate | null {
+  for (let back = 0, t = Date.parse(date); back <= 12 && !Number.isNaN(t); back++, t -= 864e5) {
+    const day = new Date(t).toISOString().slice(0, 10), rate = rates[day]
+    if (rate) return { date: day, rate }
+  }
+  return null
+}
+
 /** Nasdaq Composite'in aylık değişimi, 0,01 = %1. */
 export const nasdaqChange = (month: string): number | null => {
   const value = (nasdaq.months as Record<string, number>)[month]
