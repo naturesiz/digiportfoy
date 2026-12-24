@@ -53,7 +53,20 @@ export const housePlanSchema = z.object({
 /** Yıllık getiri hedefi ve her ay eklenmek istenen tutar, dolar. */
 export const goalPlanSchema = z.object({ id: z.literal('goal'), yearReturn: rate.min(0), monthlySaving: money, updatedAt: num })
 
-export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema, goalPlanSchema])
+/** Simülasyonun varsayımları ve bütün ileriye dönük hesapların kullandığı katkı evreleri. */
+export const simulationPlanSchema = z.object({
+  id: z.literal('simulation'),
+  /** Yıllık oynaklık; null ise risk varsayımlarından ya da geçmiş kapanışlardan alınır. */
+  volatility: num.min(0).max(3).nullable(),
+  inflation: rate,
+  paths: z.number().int().min(200).max(20_000), seed: z.number().int().min(1).max(2 ** 32 - 1),
+  /** Aylık katkının değiştiği dönemler, ay sırasıyla. `growth` yıllık artıştır. */
+  phases: z.array(z.object({ from: monthKey, name: z.string().max(100), monthly: money, growth: rate })).max(20)
+    .refine(list => list.every((p, i) => !i || p.from > list[i - 1]!.from), 'Evreler ay sırasıyla ve farklı aylarda başlamalı'),
+  updatedAt: num,
+})
+
+export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema, goalPlanSchema, simulationPlanSchema])
 
 export const loanSchema = z.object({
   id: z.string().min(1).max(200), name: z.string().min(1).max(200),
@@ -81,6 +94,7 @@ export const expenseMonthSchema = z.object({ month: monthKey, rows: z.array(expe
 export type RiskPlan = z.infer<typeof riskPlanSchema>
 export type RetirementPlan = z.infer<typeof retirementPlanSchema>
 export type HousePlan = z.infer<typeof housePlanSchema>
+export type SimulationPlan = z.infer<typeof simulationPlanSchema>
 export type GoalPlan = z.infer<typeof goalPlanSchema>
 export type Plan = z.infer<typeof planSchema>
 export type Loan = z.infer<typeof loanSchema>

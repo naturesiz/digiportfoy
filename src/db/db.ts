@@ -36,5 +36,6 @@ export class PortfolioDB extends Dexie {
   }
 }
 
-export const SCHEMA_VERSION = 2
+/** Yedekteki kayıt türleri çoğalınca artar; eski uygulama tanımadığı yedeği açmak yerine güncelleme ister. */
+export const SCHEMA_VERSION = 3
 export const db = new PortfolioDB()

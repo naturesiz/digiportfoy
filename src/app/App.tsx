@@ -20,6 +20,7 @@ const AnalysisScreen = lazy(() => import('../features/AnalysisScreen'))
 const ScoreScreen = lazy(() => import('../features/ScoreScreen'))
 const RiskScreen = lazy(() => import('../features/RiskScreen'))
 const RetirementScreen = lazy(() => import('../features/RetirementScreen'))
+const SimulationScreen = lazy(() => import('../features/SimulationScreen'))
 const HouseScreen = lazy(() => import('../features/HouseScreen'))
 const LoansScreen = lazy(() => import('../features/LoansScreen'))
 const ExpensesScreen = lazy(() => import('../features/ExpensesScreen'))
@@ -39,7 +40,7 @@ const NAV = [
   { to: '/islemler', icon: ArrowLeftRight, label: 'İşlemler' }, { to: '/kapanis', icon: CalendarCheck, label: 'Ay Kapanışı' },
   { to: '/analiz', icon: BarChart3, label: 'Analiz' },
 ]
-const PLANS = [{ to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
+const PLANS = [{ to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
 
 function Shell() {
   const { meta, unit, lira } = useData()
@@ -123,6 +124,7 @@ export function App({ router: Router = HashRouter }: { router?: ComponentType<{ 
               <Route path="/analiz/skor" element={<ScoreScreen />} />
               <Route path="/analiz/risk" element={<RiskScreen />} />
               <Route path="/analiz/emeklilik" element={<RetirementScreen />} />
+              <Route path="/analiz/simulasyon" element={<SimulationScreen />} />
               <Route path="/analiz/ev" element={<HouseScreen />} />
               <Route path="/analiz/kredi" element={<LoansScreen />} />
               <Route path="/analiz/harcama" element={<ExpensesScreen />} />

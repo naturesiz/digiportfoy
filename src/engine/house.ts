@@ -1,71 +1,165 @@
-import { balanceAfter, monthlyRate, payment } from './finance'
+import { balanceAfter, monthlyRate, monthsBetween, payment } from './finance'
 import { shiftMonth } from './months'
 import type { HousePlan } from './plans'
 
-export interface HouseStart { month: string; portfolio: number; usdTry: number; salary: number | null; until: string | null }
+export interface HouseStart {
+  month: string; portfolio: number; usdTry: number; salary: number | null; until: string | null
+  /** Aya göre katkı; verilmezse plandaki sabit katkı kullanılır. */
+  contributionAt?: (month: string) => number
+}
 export type CheckId = 'down' | 'buffer' | 'shock' | 'pressure' | 'burden'
 export interface HouseMonth {
   month: string; index: number
   portfolio: number; afterDown: number; afterShock: number
-  /** TL sabit taksitin ilk ay ve ilk 36 ay ortalaması dolar karşılığı. */
-  payment: number; pressure: number; burden: number | null
+  /** TL sabit taksitin ilk ay, üçüncü yıl sonu ve ilk 36 ay ortalaması dolar karşılığı. */
+  payment: number; paymentLater: number; pressure: number; burden: number | null
   checks: Array<{ id: CheckId; ok: boolean | null }>
   /** Maaş oranı dışındaki koşulların hepsi sağlanıyor. */
   fits: boolean
 }
-export interface HousePlanResult {
+export interface HouseEnd {
+  month: string; without: number; withHouse: number; equity: number
+  homeValue: number; debt: number
+  /** Alımdan sonra portföyün indiği en düşük tutar ve ayı. */
+  lowest: number; lowestMonth: string
+}
+export type StrategyId = 'today' | 'first' | 'best' | 'safe'
+export interface HouseResult {
+  /** Ay ay, bugünden hesabın sonuna. */
+  months: HouseMonth[]
   today: HouseMonth
   first: HouseMonth | null
   /** İlk uygun ay yoksa en çok koşulu sağlayan ilk ay. */
   nearest: HouseMonth
-  end: { month: string; without: number; withHouse: number; equity: number } | null
+  /** Koşulları sağlayan aylar içinde puanı en yüksek olan. */
+  best: HouseMonth | null
+  /** Emekliliğe yakın, daha kalın yastıkla alınan ilk ay. */
+  safe: HouseMonth | null
+  end: HouseEnd | null
+  outcome: (index: number) => HouseEnd
+}
+
+/** Ay sırasına göre kur, kira ve taksit. */
+export function houseFlows(plan: HousePlan, start: HouseStart) {
+  const fx = (i: number) => start.usdTry * (1 + plan.fxGrowth) ** (i / 12)
+  const rentTl = (i: number) => plan.rentTl * (1 + plan.rentGrowth) ** Math.floor(i / 12)
+  const instalmentTl = (bought: number, i: number) => i < bought || i >= bought + plan.loanMonths ? 0 : payment(plan.loan * fx(bought), plan.loanRate, plan.loanMonths)
+  return { fx, rentTl, instalmentTl, rent: (i: number) => rentTl(i) / fx(i), instalment: (bought: number, i: number) => instalmentTl(bought, i) / fx(i) }
+}
+const DEFAULT_HORIZON = 240
+const horizonOf = (start: HouseStart) => start.until && start.until > start.month ? Math.min(600, monthsBetween(start.month, start.until)) : DEFAULT_HORIZON
+
+/** İlk üç yılda taksitin kiradan aylık ortalama fazlası. */
+function averagePressure(plan: HousePlan, start: HouseStart, bought: number, until: number) {
+  const { rent, instalment } = houseFlows(plan, start)
+  let extra = 0
+  for (let m = bought; m < until; m++) extra += instalment(bought, m) - rent(m)
+  return extra / (until - bought)
 }
 
 /**
  * Ev kaç ay sonra alınabilir? Tutarlar o ayın dolarıdır. Taksit alım ayının tahmini kuruyla TL'ye sabitlenir;
- * kur arttıkça dolar karşılığı düşer. Kira yılda bir artar.
+ * kur arttıkça dolar karşılığı düşer. Kira yılda bir artar. Katkının kiradan sonra kalan para olduğu varsayılır:
+ * ev alınınca kira portföye kalır, taksit portföyden çıkar.
  */
-export function housePlan(plan: HousePlan, start: HouseStart): HousePlanResult | null {
-  const horizon = start.until && start.until > start.month
-    ? Math.min(600, (Number(start.until.slice(0, 4)) - Number(start.month.slice(0, 4))) * 12 + Number(start.until.slice(5)) - Number(start.month.slice(5))) : 240
-  const growth = monthlyRate(plan.portfolioReturn)
-  const fx = (i: number) => start.usdTry * (1 + plan.fxGrowth) ** (i / 12)
-  const rent = (i: number) => plan.rentTl * (1 + plan.rentGrowth) ** Math.floor(i / 12) / fx(i)
-  const instalment = (bought: number, i: number) =>
-    i < bought || i >= bought + plan.loanMonths ? 0 : payment(plan.loan * fx(bought), plan.loanRate, plan.loanMonths) / fx(i)
+export function housePlan(plan: HousePlan, start: HouseStart): HouseResult {
+  const horizon = horizonOf(start), growth = monthlyRate(plan.portfolioReturn)
+  const { fx, rent, instalment } = houseFlows(plan, start)
+  const contribution = (i: number) => start.contributionAt?.(shiftMonth(start.month, i)) ?? plan.contribution
   const portfolio = [start.portfolio]
-  for (let i = 1; i <= horizon; i++) portfolio.push(portfolio[i - 1]! * (1 + growth) + plan.contribution)
+  for (let i = 1; i <= horizon; i++) portfolio.push(portfolio[i - 1]! * (1 + growth) + contribution(i))
 
   const at = (i: number): HouseMonth => {
     const value = portfolio[i]!, afterDown = value - plan.downPayment, afterShock = value * (1 - plan.shock) - plan.downPayment
-    const until = Math.min(i + 36, horizon + 1)
-    let extra = 0
-    for (let m = i; m < until; m++) extra += instalment(i, m) - rent(m)
-    const pressure = extra / (until - i), first = instalment(i, i)
+    const pressure = averagePressure(plan, start, i, Math.min(i + 36, horizon + 1)), first = instalment(i, i)
     const burden = start.salary && start.salary > 0 ? first / start.salary : null
     const checks: HouseMonth['checks'] = [
       { id: 'down', ok: afterDown >= 0 }, { id: 'buffer', ok: afterDown >= plan.buffer },
       { id: 'shock', ok: afterShock >= plan.buffer }, { id: 'pressure', ok: pressure <= plan.pressureLimit },
       { id: 'burden', ok: burden === null ? null : burden <= plan.burdenLimit },
     ]
-    return { month: shiftMonth(start.month, i), index: i, portfolio: value, afterDown, afterShock, payment: first, pressure, burden, checks, fits: checks.every(c => c.id === 'burden' || c.ok) }
+    return {
+      month: shiftMonth(start.month, i), index: i, portfolio: value, afterDown, afterShock, payment: first, paymentLater: instalment(i, i + 35),
+      pressure, burden, checks, fits: checks.every(c => c.id === 'burden' || c.ok),
+    }
   }
   const all = portfolio.map((_, i) => at(i))
   const first = all.find(m => m.fits) ?? null
-  const score = (m: HouseMonth) => m.checks.filter(c => c.id !== 'burden' && c.ok).length
-  const nearest = first ?? all.reduce((best, m) => score(m) > score(best) ? m : best)
+  const passed = (m: HouseMonth) => m.checks.filter(c => c.id !== 'burden' && c.ok).length
+  const nearest = first ?? all.reduce((best, m) => passed(m) > passed(best) ? m : best)
 
-  let end: HousePlanResult['end'] = null
-  if (first && start.until && start.until > start.month) {
-    const n = first.index
-    let flows = 0
-    for (let m = n; m < horizon; m++) flows += (rent(m) - instalment(n, m)) * (1 + growth) ** (horizon - 1 - m)
-    const without = portfolio.at(-1)!
-    const debt = balanceAfter(plan.loan * fx(n), plan.loanRate, plan.loanMonths, horizon - n) / fx(horizon)
-    end = {
-      month: start.until, without, withHouse: without - plan.downPayment * (1 + growth) ** (horizon - n) + flows,
-      equity: Math.max(0, plan.homeValue * (1 + plan.homeGrowth) ** ((horizon - n) / 12) - debt),
+  const lateFrom = Math.max(first?.index ?? Infinity, Math.floor(horizon / 2))
+  const safe = all.find(m => m.index >= lateFrom && m.afterDown >= plan.buffer * 1.5 && m.afterShock >= plan.buffer && m.pressure <= plan.pressureLimit * 1.3) ?? null
+
+  const outcome = (n: number): HouseEnd => {
+    let value = portfolio[n]! - plan.downPayment, lowest = value, low = n
+    for (let m = n; m < horizon; m++) {
+      value = value * (1 + growth) + contribution(m + 1) + (rent(m) - instalment(n, m))
+      if (value < lowest) { lowest = value; low = m + 1 }
     }
+    const homeValue = plan.homeValue * (1 + plan.homeGrowth) ** ((horizon - n) / 12)
+    const debt = balanceAfter(plan.loan * fx(n), plan.loanRate, plan.loanMonths, horizon - n) / fx(horizon)
+    return { month: shiftMonth(start.month, horizon), without: portfolio.at(-1)!, withHouse: value, equity: Math.max(0, homeValue - debt), homeValue, debt, lowest, lowestMonth: shiftMonth(start.month, low) }
   }
-  return { today: all[0]!, first, nearest, end }
+  // En dengeli ay: sondaki toplam varlık ve kalan para %30'ar, düşüşe dayanıklılık %25, taksit yükü %15.
+  const fitting = all.filter(m => m.fits).map(m => { const e = outcome(m.index); return { m, wealth: e.withHouse + e.equity } })
+  const low = Math.min(...fitting.map(f => f.wealth)), span = Math.max(...fitting.map(f => f.wealth)) - low
+  const cushion = (v: number) => Math.min(1, Math.max(0, v) / Math.max(1, plan.buffer * 2))
+  const scored = fitting.map(({ m, wealth }) => ({ m, score: 0.3 * (span > 0 ? (wealth - low) / span : 1) + 0.3 * cushion(m.afterDown) + 0.25 * cushion(m.afterShock)
+    + 0.15 * (1 - Math.min(1, Math.max(0, m.pressure) / Math.max(1, plan.pressureLimit))) }))
+  const best = scored.reduce<typeof scored[number] | null>((top, s) => !top || s.score > top.score + 1e-9 ? s : top, null)?.m ?? null
+  return { months: all, today: all[0]!, first, nearest, best, safe, outcome, end: first && start.until && start.until > start.month ? outcome(first.index) : null }
+}
+
+export interface HouseYear { month: string; with: number; equity: number; without: number }
+/** `bought` ayında alınırsa ve hiç alınmazsa, yıl yıl. `with` yatırımda kalan para, `equity` evin borçsuz değeridir. */
+export function housePath(plan: HousePlan, start: HouseStart, bought: number): HouseYear[] {
+  const horizon = horizonOf(start), growth = monthlyRate(plan.portfolioReturn), { fx, rent, instalment } = houseFlows(plan, start)
+  const list: HouseYear[] = []
+  let without = start.portfolio, value = start.portfolio
+  for (let i = 0; i <= horizon; i++) {
+    if (i === bought) value -= plan.downPayment
+    if (i % 12 === 0 || i === horizon || i === bought) list.push({
+      month: shiftMonth(start.month, i), without, with: value,
+      equity: i < bought ? 0 : Math.max(0, plan.homeValue * (1 + plan.homeGrowth) ** ((i - bought) / 12) - balanceAfter(plan.loan * fx(bought), plan.loanRate, plan.loanMonths, i - bought) / fx(i)),
+    })
+    const added = start.contributionAt?.(shiftMonth(start.month, i + 1)) ?? plan.contribution
+    without = without * (1 + growth) + added
+    value = value * (1 + growth) + added + (i >= bought ? rent(i) - instalment(bought, i) : 0)
+  }
+  return list
+}
+
+/** Alımdan sonraki aylarda kira ve taksit; kredi bitene ya da hesap sona erene kadar. */
+export function rentVersusLoan(plan: HousePlan, start: HouseStart, bought: number) {
+  const { rent, instalment, rentTl, instalmentTl } = houseFlows(plan, start)
+  let total = 0
+  return Array.from({ length: Math.max(12, plan.loanMonths) }, (_, k) => {
+    const i = bought + k, extra = instalment(bought, i) - rent(i)
+    total += extra
+    return { month: shiftMonth(start.month, i), rent: rent(i), instalment: instalment(bought, i), rentTl: rentTl(i), instalmentTl: instalmentTl(bought, i), extra, total }
+  })
+}
+
+const around = (value: number, steps: number[]) => steps.map(s => Math.max(0, value + s))
+/** Taksitin kiradan ilk üç yıldaki ortalama fazlası: satırlar aylık faiz, sütunlar doların yıllık artışı. */
+export function rateFxGrid(plan: HousePlan, start: HouseStart, bought: number) {
+  const rates = [...new Set(around(plan.loanRate, [-0.01, -0.005, 0, 0.005, 0.01, 0.015]))], growths = [-0.1, -0.05, 0, 0.05, 0.1].map(d => plan.fxGrowth + d)
+  return { rates, growths, values: rates.map(loanRate => growths.map(fxGrowth => averagePressure({ ...plan, loanRate, fxGrowth }, start, bought, bought + 36))) }
+}
+
+export interface LoanOption { loan: number; downPayment: number; payment: number; planned: boolean; affordable: boolean; end: HouseEnd }
+/** Aynı ev farklı kredi tutarlarıyla: kredi azaldıkça peşinat aynı kadar artar. */
+export function loanOptions(plan: HousePlan, start: HouseStart, bought: number): LoanOption[] {
+  const total = plan.loan + plan.downPayment, most = Math.min(total, plan.homeValue * 0.8)
+  const loans = [...new Set([...Array.from({ length: 7 }, (_, k) => Math.round(most * k / 6 / 1000) * 1000), plan.loan])].sort((a, b) => a - b)
+  return loans.map(loan => {
+    const p = { ...plan, loan, downPayment: total - loan }, r = housePlan(p, start), m = r.months[Math.min(bought, r.months.length - 1)]!
+    return { loan, downPayment: p.downPayment, payment: m.payment, planned: loan === plan.loan, affordable: m.afterDown >= 0, end: r.outcome(m.index) }
+  })
+}
+/** Taksitin kiradan ilk üç yıldaki ortalama fazlası: satırlar aylık faiz, sütunlar kredi tutarı. */
+export function rateLoanGrid(plan: HousePlan, start: HouseStart, bought: number) {
+  const rates = [...new Set(around(plan.loanRate, [-0.01, -0.005, 0, 0.005, 0.01, 0.015]))], loans = [0.5, 0.75, 1, 1.25, 1.5].map(k => plan.loan * k)
+  return { rates, loans, values: rates.map(loanRate => loans.map(loan => averagePressure({ ...plan, loanRate, loan }, start, bought, bought + 36))) }
 }

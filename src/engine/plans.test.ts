@@ -147,7 +147,7 @@ test('ev: dört koşulun birlikte sağlandığı ilk ay', () => {
   // (600 + 100n) × 0,5 − 500 ≥ 200
   expect(r.first).toMatchObject({ month: '2026-09', index: 8, portfolio: 1400 })
   expect(r.today.checks.filter(c => c.ok).map(c => c.id)).toEqual(['down', 'pressure'])
-  expect(r.end).toEqual({ month: '2028-01', without: 3000, withHouse: 2500, equity: 1000 })
+  expect(r.end).toMatchObject({ lowest: 900, lowestMonth: '2026-09', month: '2028-01', without: 3000, withHouse: 2500, equity: 1000 })
 })
 
 test('kart dökümü: iade düşülür, borç ödemesi ve gelecek taksit sayılmaz', () => {

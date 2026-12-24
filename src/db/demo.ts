@@ -63,6 +63,8 @@ export function demoData(currentMonth: string): Data {
     { id: 'retirement', birth: shiftMonth(last, -12 * 41), retireAt: shiftMonth(last, 12 * 17), endAge: 90, monthlySpend: 1400, returns: [0.02, 0.035, 0.05], pension: 300, pensionAge: 65, reserve: 0, contribution: null, updatedAt: now },
     { id: 'house', homeValue: 110000, downPayment: 45000, loan: 65000, loanMonths: 120, loanRate: 0.026, rentTl: 30000, rentGrowth: 0.25, fxGrowth: 0.18, homeGrowth: 0.02,
       portfolioReturn: 0.07, contribution: 1400, buffer: 30000, shock: 0.25, pressureLimit: 1200, burdenLimit: 0.4, updatedAt: now },
+    { id: 'simulation', volatility: null, inflation: 0.025, paths: 5000, seed: 42, updatedAt: now,
+      phases: [{ from: shiftMonth(last, 1), name: 'Bugün', monthly: 1400, growth: 0.01 }, { from: shiftMonth(last, 23), name: 'Kredi bittikten sonra', monthly: 1900, growth: 0.01 }] },
   ]
   const loans: Loan[] = [{ id: 'ornek-kredi', name: 'Örnek kredi', month: shiftMonth(last, -14), principal: 600000, monthlyRate: 0.031, months: 36, usdTry: null, updatedAt: now }]
   const spending: Array<[string, string, number]> = [

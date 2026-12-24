@@ -1,7 +1,8 @@
 import { monthlyRate, monthsBetween } from './finance'
 import type { CpiLookup } from './cpi'
 import { shiftMonth, type MonthResult } from './months'
-import type { RetirementPlan } from './plans'
+import { contributionAt } from './phases'
+import type { Plan, RetirementPlan } from './plans'
 
 /** Bütün tutarlar bugünün doları, bütün getiriler enflasyon düşülmüş orandır. */
 
@@ -23,6 +24,14 @@ function neededContribution(start: number, target: number, annual: number, month
   if (Math.abs(r) < 1e-12) return (target - start) / months
   const growth = (1 + r) ** months
   return (target - start * growth) / ((growth - 1) / r)
+}
+
+/** Katkı aydan aya değişebilir; `at` ayın katkısını verir. */
+function grow(start: number, from: string, months: number, annual: number, at: (month: string) => number) {
+  const r = monthlyRate(annual)
+  let value = start
+  for (let i = 1; i <= months; i++) value = value * (1 + r) + at(shiftMonth(from, i))
+  return value
 }
 
 /** Emeklilik başında elde olması gereken tutar. Emekli maaşı bağlandıktan sonra çekimi azaltır. */
@@ -52,7 +61,9 @@ export interface RetirementCase {
 }
 export interface Retirement {
   month: string; portfolio: number; age: number; retireAge: number; months: number
+  /** Bugünkü aylık katkı; evre planı varsa sonraki aylarda değişir. */
   contribution: number
+  contributionAt: (month: string) => number
   /** Son 12 ayın bugünkü dolarla gideri ve portföyün o gideri kaç yıl karşıladığı. */
   expenses: number | null; runway: number | null
   /** Hedef harcamayı getirisiz kaç yıl karşılar. */
@@ -60,7 +71,21 @@ export interface Retirement {
   cases: [RetirementCase, RetirementCase, RetirementCase]
 }
 
-export function retirement(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup): Retirement | null {
+type Start = Pick<Retirement, 'month' | 'portfolio' | 'contributionAt'>
+export function retirementCase(plan: RetirementPlan, start: Start, annual: number): RetirementCase {
+  const { month, portfolio } = start, months = Math.max(0, monthsBetween(month, plan.retireAt))
+  const required = requiredAt(plan.retireAt > month ? plan.retireAt : month, plan, annual)
+  const projected = grow(portfolio, month, months, annual, start.contributionAt)
+  const needed = neededContribution(portfolio, required, annual, months)
+  const today = required / (1 + annual) ** (months / 12)
+  return {
+    annual, required, projected, ratio: required > 0 ? projected / required : null,
+    contribution: needed === null ? null : Math.max(0, needed), coast: today > 0 ? portfolio / today : null,
+    requiredNow: requiredAt(month, plan, annual),
+  }
+}
+
+export function retirement(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup, plans: Plan[] = []): Retirement | null {
   const last = results.at(-1)
   if (!last) return null
   // Son bir iki ayın endeksi daha yayınlanmamış olabilir; o aylar son bilinen endeksle sayılır.
@@ -69,25 +94,16 @@ export function retirement(results: MonthResult[], plan: RetirementPlan, cpi: Cp
   const now = cpi(base)?.value
   const real = (month: string, value: number) => now ? value * now / (month > base ? now : cpi(month)?.value ?? now) : value
   const window = results.slice(-24)
-  const contribution = plan.contribution
-    ?? Math.max(0, window.reduce((s, r) => s + real(r.month, r.contribution - r.withdrawal), 0) / window.length)
+  const at = contributionAt(plans, plan.contribution
+    ?? Math.max(0, window.reduce((s, r) => s + real(r.month, r.contribution - r.withdrawal), 0) / window.length))
+  const contribution = at(shiftMonth(last.month, 1))
   const year = results.slice(-12)
   const expenses = year.length === 12 && year.every(r => r.record.expenses !== null) ? year.reduce((s, r) => s + real(r.month, r.record.expenses!), 0) : null
   const months = Math.max(0, monthsBetween(last.month, plan.retireAt)), portfolio = last.close
-  const cases = plan.returns.map((annual): RetirementCase => {
-    const required = requiredAt(plan.retireAt > last.month ? plan.retireAt : last.month, plan, annual)
-    const projected = futureValue(portfolio, contribution, annual, months)
-    const needed = neededContribution(portfolio, required, annual, months)
-    const today = required / (1 + annual) ** (months / 12)
-    return {
-      annual, required, projected, ratio: required > 0 ? projected / required : null,
-      contribution: needed === null ? null : Math.max(0, needed), coast: today > 0 ? portfolio / today : null,
-      requiredNow: requiredAt(last.month, plan, annual),
-    }
-  }) as Retirement['cases']
+  const cases = plan.returns.map(annual => retirementCase(plan, { month: last.month, portfolio, contributionAt: at }, annual)) as Retirement['cases']
   return {
     month: last.month, portfolio, age: monthsBetween(plan.birth, last.month) / 12, retireAge: monthsBetween(plan.birth, plan.retireAt) / 12, months,
-    contribution, expenses, runway: expenses ? portfolio / expenses : null, targetRunway: portfolio / (plan.monthlySpend * 12), cases,
+    contribution, contributionAt: at, expenses, runway: expenses ? portfolio / expenses : null, targetRunway: portfolio / (plan.monthlySpend * 12), cases,
   }
 }
 
@@ -99,9 +115,112 @@ export function wealthPath(r: Retirement, plan: RetirementPlan, annual: number) 
   let value = r.portfolio
   for (let i = 1; i <= total; i++) {
     const month = shiftMonth(r.month, i), retired = i > r.months
-    value = value * (1 + rate) + (retired ? -Math.max(0, plan.monthlySpend - (month >= pensionFrom ? plan.pension : 0)) : r.contribution)
+    value = value * (1 + rate) + (retired ? -Math.max(0, plan.monthlySpend - (month >= pensionFrom ? plan.pension : 0)) : r.contributionAt(month))
     if (value <= 0) { points.push({ month, value: 0, retired }); break }
     if (i % 12 === 0 || i === total) points.push({ month, value, retired })
   }
   return points
+}
+
+/** Emeklilikte `start` tutarı, verilen aylık harcamayla kaç yıl dayanır? Planın sonuna yetiyorsa null. */
+export function lastingYears(plan: RetirementPlan, start: number, spend: number, annual: number, from = plan.retireAt) {
+  const rate = monthlyRate(annual), pensionFrom = shiftMonth(plan.birth, plan.pensionAge * 12)
+  const total = Math.max(0, plan.endAge * 12 - monthsBetween(plan.birth, from))
+  let value = start
+  for (let i = 1; i <= total; i++) {
+    value = value * (1 + rate) - Math.max(0, spend - (shiftMonth(from, i) >= pensionFrom ? plan.pension : 0))
+    if (value < 0) return (i - 1) / 12
+  }
+  return null
+}
+
+/** Harcama ve getiri birlikte değişince karşılama oranı: satırlar harcama, sütunlar getiri. */
+export function spendReturnGrid(plan: RetirementPlan, r: Start) {
+  const spends = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5].map(k => plan.monthlySpend * k)
+  const mid = plan.returns[1], returns = [-0.02, -0.015, -0.01, -0.005, 0, 0.005, 0.01, 0.015, 0.02].map(d => mid + d)
+  return { spends, returns, ratio: spends.map(monthlySpend => returns.map(annual => retirementCase({ ...plan, monthlySpend }, r, annual).ratio)) }
+}
+
+/** Emekli olunan yaşa göre birikecek, gerekecek ve o parayla sonuna kadar yapılabilecek aylık harcama. */
+export function retireAges(plan: RetirementPlan, r: Retirement) {
+  const planned = Math.round(r.retireAge), first = Math.max(Math.ceil(r.age), Math.min(planned - 4, 55))
+  const ages = [...new Set([first, planned - 2, planned, planned + 2, planned + 5, 55, 60, 65])].filter(a => a >= r.age && a < plan.endAge).sort((a, b) => a - b)
+  return ages.map(age => {
+    const p = { ...plan, retireAt: shiftMonth(plan.birth, age * 12) }, c = retirementCase(p, r, plan.returns[1])
+    return { age, month: p.retireAt, planned: age === planned, ...c, spend: affordable(p, c.projected, plan.returns[1]) }
+  })
+}
+/** `start` tutarının planın sonuna kadar kaldırdığı en yüksek aylık harcama. */
+export function affordable(plan: RetirementPlan, start: number, annual: number) {
+  let low = 0, high = start / 6 + plan.pension
+  for (let i = 0; i < 50; i++) {
+    const mid = (low + high) / 2
+    if (requiredAt(plan.retireAt, { ...plan, monthlySpend: mid }, annual) <= start) low = mid; else high = mid
+  }
+  return low
+}
+
+export interface Change { label: string; ratio: number | null }
+/** Tek bir varsayım değişirse karşılama oranı ne olur? */
+export function sensitivities(plan: RetirementPlan, r: Retirement): Change[] {
+  const mid = plan.returns[1], ratio = (p: Partial<RetirementPlan>, annual = mid, factor = 1) =>
+    retirementCase({ ...plan, ...p }, { ...r, contributionAt: m => r.contributionAt(m) * factor }, annual).ratio
+  const list: Change[] = [
+    { label: 'Getiri 1 puan düşük', ratio: ratio({}, mid - 0.01) }, { label: 'Getiri 1 puan yüksek', ratio: ratio({}, mid + 0.01) },
+    { label: 'Harcama %10 fazla', ratio: ratio({ monthlySpend: plan.monthlySpend * 1.1 }) }, { label: 'Harcama %10 az', ratio: ratio({ monthlySpend: plan.monthlySpend * 0.9 }) },
+    { label: 'Katkı dörtte bir az', ratio: ratio({}, mid, 0.75) }, { label: 'Katkı dörtte bir fazla', ratio: ratio({}, mid, 1.25) },
+    { label: '2 yıl geç emeklilik', ratio: ratio({ retireAt: shiftMonth(plan.retireAt, 24) }) },
+  ]
+  if (r.months > 24) list.push({ label: '2 yıl erken emeklilik', ratio: ratio({ retireAt: shiftMonth(plan.retireAt, -24) }) })
+  if (plan.pension) list.push({ label: 'Emekli maaşı hiç gelmezse', ratio: ratio({ pension: 0 }) })
+  return list
+}
+
+/**
+ * Getiri sırası: üç yolun da yıllık ortalaması aynıdır, yalnız kötü yılların yeri değişir.
+ * İlk ya da son üç yıl toplam %30 kaybeder; kalan yıllar ortalamayı tutturacak kadar yüksektir.
+ */
+export function returnOrder(plan: RetirementPlan, r: Retirement) {
+  const total = Math.floor(Math.max(0, plan.endAge * 12 - monthsBetween(plan.birth, plan.retireAt)) / 12), bad = 3
+  if (total < 8) return null
+  const mid = plan.returns[1], loss = 0.7 ** (1 / bad), rest = ((1 + mid) ** total / 0.7) ** (1 / (total - bad))
+  const start = r.cases[1].projected, pensionFrom = shiftMonth(plan.birth, plan.pensionAge * 12)
+  const path = (factor: (year: number) => number) => {
+    const list = [start]
+    for (let y = 0; y < total; y++) {
+      const g = factor(y) ** (1 / 12)
+      let value = list[y]!
+      for (let i = 1; i <= 12 && value > 0; i++) value = Math.max(0, value * g - Math.max(0, plan.monthlySpend - (shiftMonth(plan.retireAt, y * 12 + i) >= pensionFrom ? plan.pension : 0)))
+      list.push(value)
+    }
+    return list
+  }
+  return { even: path(() => 1 + mid), early: path(y => y < bad ? loss : rest), late: path(y => y >= total - bad ? loss : rest) }
+}
+
+/** Orta getiriyle portföyün `limit` tutarını ilk geçtiği ay; geçmeyecekse null. */
+export function reaches(plan: RetirementPlan, r: Retirement, limit: number) {
+  const rate = monthlyRate(plan.returns[1])
+  if (r.portfolio >= limit) return r.month
+  let value = r.portfolio
+  for (let i = 1; i <= r.months; i++) {
+    const month = shiftMonth(r.month, i)
+    value = value * (1 + rate) + r.contributionAt(month)
+    if (value >= limit) return month
+  }
+  return null
+}
+
+/** Geçmiş her ay: o günkü portföy, o gün emekli olunsa gerekenin ve hiç eklenmese hedefin ne kadarıydı? */
+export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup) {
+  const last = results.at(-1)
+  if (!last) return []
+  let base = last.month
+  for (let i = 0; i < 6 && !cpi(base); i++) base = shiftMonth(base, -1)
+  const now = cpi(base)?.value, annual = plan.returns[1]
+  return results.map(r => {
+    const value = now && r.month <= base ? r.close * now / (cpi(r.month)?.value ?? now) : r.close
+    const c = retirementCase(plan, { month: r.month, portfolio: value, contributionAt: () => 0 }, annual)
+    return { month: r.month, now: c.requiredNow > 0 ? value / c.requiredNow : null, coast: c.coast }
+  })
 }

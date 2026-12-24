@@ -20,7 +20,7 @@ export function PlansCard() {
   const { show } = useShow(), last = results.at(-1)!
   const month = today.slice(0, 7), at = <K extends 'goal' | 'retirement' | 'house' | 'risk'>(id: K) => plans.find((p): p is Extract<typeof plans[number], { id: K }> => p.id === id)
   const goalPlan = at('goal'), retire = at('retirement'), house = at('house')
-  const goal = goalPlan && goalProgress(results, goalPlan), ratio = retire && retirement(results, retire, usCpi)?.cases[1].ratio
+  const goal = goalPlan && goalProgress(results, goalPlan), ratio = retire && retirement(results, retire, usCpi, plans)?.cases[1].ratio
   const salary = results.findLast(r => r.record.salary !== null)?.record.salary ?? null
   const home = house && usdTry ? housePlan(house, { month: last.month, portfolio: last.close, usdTry, salary, until: retire?.retireAt ?? null }) : null
   const debts = loans.map(l => loanResult(l, month, { rates: usdTryRates, usdTry, usCpi, trCpi })), debt = debts.reduce((s, r) => s + r.balance, 0)

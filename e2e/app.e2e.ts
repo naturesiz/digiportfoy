@@ -18,7 +18,7 @@ test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
   }
-  for (const name of ['Skor', 'Risk', 'Emeklilik', 'Ev', 'Kredi', 'Harcama']) {
+  for (const name of ['Skor', 'Risk', 'Emeklilik', 'Simülasyon', 'Ev', 'Kredi', 'Harcama']) {
     await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
     await expect(page.locator('.empty')).toHaveCount(0)
@@ -119,6 +119,21 @@ test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
   await d.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByText(/ayda 2\.500 \$ için/)).toBeVisible()
 
+  await page.goto('/#/analiz/simulasyon')
+  await expect(page.getByText(/olasılıkla yeter/)).toBeVisible()
+  await page.getByRole('button', { name: 'İyimser' }).click()
+  await page.getByRole('button', { name: 'Örnek bir yol göster' }).click()
+  await expect(page.getByText('Örnek yol', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Değiştir', exact: true }).click()
+  await d.getByLabel('Aylık katkı').first().fill('2.345')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByRole('cell', { name: '2.345 $' })).toBeVisible()
+
+  await page.goto('/#/analiz/ev')
+  await page.getByRole('button', { name: /^Kendim seçeyim/ }).click()
+  await page.getByRole('textbox', { name: 'Alım ayı' }).fill('2030-03')
+  await expect(page.getByRole('heading', { name: 'Koşullar, Mart 2030' })).toBeVisible()
+
   await page.goto('/#/analiz/risk')
   await page.getByRole('button', { name: 'Varsayımlar' }).click()
   await d.getByLabel('Emtia ile ETF').fill('5')
@@ -146,7 +161,7 @@ test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({
   await expect(page.locator('.hero')).toHaveText(/ \$$/)
   await page.getByRole('button', { name: 'TL', exact: true }).click()
   await expect(page.locator('.hero')).toHaveText(/ ₺$/)
-  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
+  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
   for (const [button, other] of [['TL', /\d \$/], ['Dolar', /\d ₺/]] as const) {
     await page.goto('/#/')
     await page.getByRole('button', { name: button, exact: true }).click()
