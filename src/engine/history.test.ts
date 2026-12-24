@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cashMonths, moneyFlow, resilience, savingChange, savingYears, type CashMonth } from './cashflow'
+import { cashMonths, resilience, savingChange, savingYears, type CashMonth } from './cashflow'
 import { contributionBase, drawdowns, lossFrequency, rollingSharpe, rollingVolatility, rollingXirr, warnings, wealthSteps } from './history'
 import { computeMonths, currencySplit, propertyIds, shiftMonth } from './months'
 import { setMasked, compact, percent, signedUsd, usd } from './numbers'
@@ -63,13 +63,6 @@ describe('geçmiş', () => {
 
 describe('nakit akışı', () => {
   const cash = (salary: number, expenses: number, invest: number, i = 0) => ({ month: shiftMonth('2024-01', i), salary, expenses, invest, saving: salary - expenses, cash: salary - expenses + invest }) as CashMonth
-  it('gelen ve giden taraf her durumda eşittir', () => {
-    for (const m of [cash(100, 60, 20), cash(100, 60, -20), cash(100, 160, 20), cash(100, 160, -20), cash(0, 50, 80)]) {
-      const f = moneyFlow([m])
-      expect(f.uses.reduce((s, n) => s + n.value, 0)).toBeCloseTo(f.total, 9)
-    }
-    expect(moneyFlow([cash(100, 160, -20)]).sources.map(n => n.label)).toEqual(['Maaş', 'Portföyden'])
-  })
   it('12 aylık tasarruf oranı ve değişimin iki parçası', () => {
     const list = Array.from({ length: 24 }, (_, i) => i < 12 ? cash(100, 60, 0, i) : cash(120, 66, 0, i)), years = savingYears(list, m => m < '2025' ? 100 : 110)
     expect(years).toHaveLength(13)

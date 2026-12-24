@@ -210,7 +210,7 @@ test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
 test('nakit akışı ve geçmiş: dönem değişir, dayanıklılık denenir', async ({ page }) => {
   await demo(page)
   await page.goto('/#/analiz/nakit')
-  await expect(page.getByRole('img', { name: /Gelen: Maaş .* Giden: Gider/ })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Para akışı: Kaynaklar' })).toBeVisible()
   await page.getByRole('button', { name: 'Gider', exact: true }).click()
   await expect(page.getByText('6 ay ortalaması')).toBeVisible()
   await page.getByLabel('Maaşsız geçen ay').fill('60')
@@ -340,10 +340,11 @@ test('sınıflar ay ay, risk aralıkları, kendi senaryon, yıllara hedef ve tah
   await expect(page.getByText(/^Ayda ortalama/).first()).toBeVisible()
 })
 
-/** Ekranın yazısı; bütçede üç sayfanın hepsi. */
+/** Ekranın yazısı; bütçede üç sayfanın, nakit akışında bütün katların hepsi. */
 async function pageText(page: Page, path: string) {
   let text = await page.locator('.page').innerText()
   if (path === 'analiz/butce') for (const name of ['Planlama', 'Kayıtlar']) { await page.getByRole('button', { name, exact: true }).click(); text += '\n' + await page.locator('.page').innerText() }
+  if (path === 'analiz/nakit') for (const name of ['Varlık dağılımı', 'Kart harcaması']) { await page.getByRole('group', { name: 'Akışın katı' }).getByRole('button', { name }).click(); text += '\n' + await page.locator('.page').innerText() }
   return text
 }
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
@@ -502,4 +503,26 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
   await expect(page.getByText('Son yüklemeyi geri al')).toBeHidden()
   await nav(page, 'Varlıklar')
   await expect(page.getByRole('row', { name: /UYD/ }).getByText('63 $')).toBeVisible()
+})
+
+test('servet akışı: kaynaklardan ürünlere ve kart kategorilerine açılır', async ({ page }) => {
+  await demo(page)
+  await page.goto('/#/analiz/nakit')
+  const card = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Para nereden geldi, nereye gitti?' }) }), stage = card.getByRole('group', { name: 'Akışın katı' })
+  for (const name of ['Başlangıç portföyü', 'Maaş', 'Yatırım kazancı', 'Yatırım kaybı']) await expect(card.locator('.sankey-name', { hasText: name })).toBeVisible()
+  // Portföyden sınıflara, sınıftan ürünlere ve geri.
+  await card.getByRole('button', { name: /varlık dağılımını aç$/ }).click()
+  await expect(stage.getByRole('button', { name: 'Varlık dağılımı' })).toHaveAttribute('aria-pressed', 'true')
+  await card.getByRole('button', { name: /ürünlerini aç$/ }).first().click()
+  await expect(card.locator('.sankey-line', { hasText: /^Maliyet/ }).first()).toBeVisible()
+  await card.getByRole('button', { name: /dağılıma dön$/ }).press('Enter')
+  await card.getByRole('button', { name: /kaynaklara dön$/ }).click()
+  await card.getByRole('button', { name: /kart kategorilerini aç$/ }).click()
+  await expect(card.locator('.sankey-name', { hasText: 'Kart dışı' })).toBeVisible()
+  await stage.getByRole('button', { name: 'Kaynaklar' }).click()
+  await card.getByRole('button', { name: 'Enflasyon düşülmüş' }).click()
+  await expect(card.locator('.sankey-name', { hasText: 'Enflasyon kaybı' })).toBeVisible()
+  await card.getByLabel('Dönem').selectOption({ index: 2 })
+  await card.getByLabel('Ay', { exact: true }).selectOption({ index: 1 })
+  await expect(card.locator('.flow-notes')).toContainText(/Gelen .* = duran .* \+ azalan/)
 })

@@ -66,16 +66,6 @@ export function cashSummary(list: CashMonth[], results: MonthResult[]): CashSumm
 /** Son `size` kaydın ortalaması; dolmadan null. */
 export const moving = (values: number[], size: number) => values.map((_, i) => i < size - 1 ? null : values.slice(i - size + 1, i + 1).reduce((a, b) => a + b) / size)
 
-export interface FlowNode { label: string; value: number; tone: 'info' | 'success' | 'danger' | 'neutral' }
-/** Dönemin parası nereden geldi, nereye gitti. İki tarafın toplamı eşittir; açık varsa portföyden karşılanmış sayılır. */
-export function moneyFlow(list: CashMonth[]): { sources: FlowNode[]; uses: FlowNode[]; total: number } {
-  const add = (key: 'salary' | 'expenses' | 'invest' | 'cash') => list.reduce((s, m) => s + m[key], 0)
-  const salary = add('salary'), expenses = add('expenses'), invest = add('invest'), cash = add('cash')
-  const node = (label: string, value: number, tone: FlowNode['tone']) => value >= 0.5 ? [{ label, value, tone }] : []
-  const sources = [...node('Maaş', salary, 'info'), ...node('Yatırım kazancı', invest, 'success'), ...node('Portföyden', -cash, 'danger')]
-  return { sources, uses: [...node('Gider', expenses, 'neutral'), ...node('Yatırım kaybı', -invest, 'danger'), ...node('Servete eklenen', cash, 'success')], total: sources.reduce((s, n) => s + n.value, 0) }
-}
-
 export interface SavingYear {
   month: string
   /** Son 12 ayda maaştan artan ÷ maaş ve ÷ gider. */

@@ -1,36 +1,8 @@
 import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import type { FlowNode } from '../engine/cashflow'
 import type { Step } from '../engine/history'
 import { ticks, useWidth } from './scale'
 
 const COLOR = { info: 'var(--c-info)', success: 'var(--c-success)', danger: 'var(--c-danger)', neutral: 'var(--c-text-3)' }
-
-/** Para akışı: solda gelenler, ortada toplam, sağda gidenler. Şeritlerin kalınlığı tutarla orantılıdır. */
-export function FlowChart({ sources, uses, total, label, format }: { sources: FlowNode[]; uses: FlowNode[]; total: number; label: string; format: (v: number) => string }) {
-  const [ref, width] = useWidth()
-  if (total <= 0) return null
-  const tall = 190, bar = 8, slot = 38, middle = width / 2
-  // Küçük tutarların yazısı üst üste binmesin diye her kalem en az bir satırlık yer kaplar.
-  const place = (nodes: FlowNode[]) => { let y = 0; return nodes.map(n => { const size = n.value / total * tall, room = Math.max(size, slot), at = y + (room - size) / 2; y += room + 6; return { ...n, size, at } }) }
-  const left = place(sources), right = place(uses)
-  const end = (list: typeof left) => list.length ? Math.max(...list.map((n, i) => n.at + n.size + (i === list.length - 1 && n.size < slot ? (slot - n.size) / 2 : 0))) : 0
-  const height = Math.max(end(left), end(right), tall) + 4, top = (height - tall) / 2
-  const ribbon = (x0: number, a: number, x1: number, b: number, size: number) => { const m = (x0 + x1) / 2
-    return `M${x0} ${a}C${m} ${a} ${m} ${b} ${x1} ${b}v${size}C${m} ${b + size} ${m} ${a + size} ${x0} ${a + size}Z` }
-  const side = (list: typeof left, isLeft: boolean) => { let y = top
-    return list.map(n => { const to = y; y += n.size
-      const text = n.at + n.size / 2, x = isLeft ? bar + 8 : width - bar - 8
-      return <g key={n.label}>
-        <path d={isLeft ? ribbon(bar, n.at, middle - bar / 2, to, n.size) : ribbon(middle + bar / 2, to, width - bar, n.at, n.size)} fill={COLOR[n.tone]} opacity={0.16} />
-        <rect x={isLeft ? 0 : width - bar} y={n.at} width={bar} height={Math.max(n.size, 2)} rx={2} fill={COLOR[n.tone]} />
-        <text className="flow-name" x={x} y={text - 3} textAnchor={isLeft ? 'start' : 'end'}>{n.label}</text>
-        <text className="flow-value" x={x} y={text + 13} textAnchor={isLeft ? 'start' : 'end'}>{format(n.value)} · {Math.round(n.value / total * 100)}%</text>
-      </g> }) }
-  return <div ref={ref} className="chart"><svg width={width} height={height} role="img" aria-label={`${label}. Gelen: ${sources.map(n => `${n.label} ${format(n.value)}`).join(', ')}. Giden: ${uses.map(n => `${n.label} ${format(n.value)}`).join(', ')}.`}>
-    {side(left, true)}{side(right, false)}
-    <rect x={middle - bar / 2} y={top} width={bar} height={tall} rx={2} fill="var(--c-text)" />
-  </svg></div>
-}
 
 /** Başlangıçtan bitişe basamaklar. Çubuklar değişimi gösterir; ölçek yalnız değişimin olduğu aralıktır. */
 export function StepChart({ steps, format }: { steps: Step[]; format: (v: number, signed: boolean) => string }) {

@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { amount, monthName, shortMonth, useData } from '../app/data'
 import { TimeChart } from '../components/charts'
-import { FlowChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Field, Money, Notice, NumberInput, Rate, Stat } from '../components/ui'
-import { cashMonths, moneyFlow, moving, resilience, savingChange, savingYears, type CashMonth, type CashStatus } from '../engine/cashflow'
+import { cashMonths, moving, resilience, savingChange, savingYears, type CashMonth, type CashStatus } from '../engine/cashflow'
 import { usCpi } from '../engine/cpi'
 import { trCpi } from '../engine/market'
 import { shiftMonth } from '../engine/months'
 import { compact, parseInput, plain } from '../engine/numbers'
+import { WealthFlowCard } from './WealthFlowCard'
 
 const STATES: Record<CashStatus, [string, string, string]> = {
   'İki kaynaklı fazla': ['2', 'state-both', 'Hem maaş hem yatırım arttırdı'], 'Maaş kaynaklı fazla': ['M', 'state-salary', 'Maaştan artan, yatırım kaybını karşıladı'],
@@ -20,25 +20,19 @@ const inText = (v: number, digits = 0) => (v < 0 ? '−' : '') + '%' + plain(Mat
 
 export default function CashScreen() {
   const { view, unit } = useData()
-  const [range, setRange] = useState('12')
   const [shown, setShown] = useState<typeof VIEWS[number][0]>('cash')
   const cash = useMemo(() => cashMonths(view), [view])
   const header = <AnalysisHeader title="Nakit akışı" subtitle="Para nereden geliyor, nereye gidiyor" />
   if (!cash.length) return <>{header}<Card><Empty title="Nakit akışı için maaş ve gider gerekiyor">Ay kapanışında maaş ve gideri yazınca burası dolar.</Empty></Card></>
   const show = (v: number) => amount(v, unit), years = [...new Set(cash.map(m => m.month.slice(0, 4)))].reverse()
-  const inRange = range === '12' ? cash.slice(-12) : range === 'all' ? cash : cash.filter(m => m.month.startsWith(range)), chosen = inRange.length ? inRange : cash
-  const flow = moneyFlow(chosen), sum = (list: CashMonth[], key: 'salary' | 'expenses' | 'saving' | 'invest' | 'cash') => list.reduce((s, m) => s + m[key], 0)
+  const sum = (list: CashMonth[], key: 'salary' | 'expenses' | 'saving' | 'invest' | 'cash') => list.reduce((s, m) => s + m[key], 0)
   const cpi = unit === 'TRY' ? trCpi : usCpi, saving = savingYears(cash, m => cpi(m)?.value ?? null), now = saving.at(-1), before = now && saving.find(s => s.month === shiftMonth(now.month, -12))
   const change = now && before ? savingChange(before, now) : null, name = VIEWS.find(v => v[0] === shown)![1], expenses = cash.map(m => m.expenses)
   const tip = (m: CashMonth) => <><strong>{show(m[shown])}</strong>Maaş {show(m.salary)}<br />Gider {show(m.expenses)}<br />Yatırım {show(m.invest)}<br />{monthName(m.month)}</>
   const states = (Object.keys(STATES) as CashStatus[]).map(s => [s, cash.filter(m => m.status === s).length] as const)
   return <>
     {header}
-    <Card title="Para nereden geldi, nereye gitti?" action={<select className="select" style={{ width: 'auto' }} aria-label="Dönem" value={range} onChange={e => setRange(e.target.value)}>
-      <option value="12">Son {Math.min(12, cash.length)} ay</option>{years.map(y => <option key={y}>{y}</option>)}<option value="all">Hepsi</option></select>}>
-      <FlowChart {...flow} label="Dönemin para akışı" format={show} />
-      <p className="field-hint">{monthName(chosen[0]!.month)} ile {monthName(chosen.at(-1)!.month)} arası, {chosen.length} ay. Bir tarafta {show(flow.total)} geldi, aynı tutar öbür tarafta dağıldı.</p>
-    </Card>
+    <WealthFlowCard />
     <Card title="Ay ay">
       <div className="controls spaced"><div className="segmented" role="group" aria-label="Grafikte gösterilen">{VIEWS.map(([key, label]) => <button key={key} type="button" aria-pressed={shown === key} onClick={() => setShown(key)}>{label}</button>)}</div></div>
       <TimeChart kind={shown === 'expenses' ? 'line' : 'bars'} label={`Ay ay ${name.toLocaleLowerCase('tr')}`} name="Gider" format={compact}
