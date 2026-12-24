@@ -4,9 +4,10 @@ Tarayıcıda çalışan, ana ekrana kurulabilen kişisel portföy defteri. Kayı
 
 **Bu depoya gerçek finans verisi, dışa aktarılmış dosya ya da ekran görüntüsü konmaz.** Testler ve örnek veri uydurmadır.
 
-- `src/engine`: hesaplar (maliyet, ay kapanışı, skor, içe aktarma). Arayüzden bağımsızdır.
+- `src/engine`: hesaplar (maliyet, ay kapanışı, performans, skor, içe aktarma). Arayüzden bağımsızdır.
 - `src/db`: yerel veritabanı, şifreli yedek, örnek veri.
 - `src/sync`: cihazlar arası şifreli eşitleme. Birleştirme cihazda yapılır.
+- `src/data/cpi.json`: ABD tüketici fiyat endeksi (herkese açık veri). `node scripts/update-cpi.mjs` yeniler; yayın iş akışı her ayın 18'inde kendisi çalıştırır.
 - `sunucu`: yalnız şifreli kayıt tutan Cloudflare sunucusu.
 - `src/features`: ekranlar.
 - `onizleme`: örnek veriyle çalışan tek dosyalık önizleme (`npx vite build -c vite.onizleme.config.ts`).

@@ -8,7 +8,9 @@ import { db } from '../db/db'
 import { demoData } from '../db/demo'
 import { replaceAll } from '../db/repo'
 import { shiftMonth, yearly } from '../engine/months'
-import { plain, signedUsd, usd } from '../engine/numbers'
+import { usCpi } from '../engine/cpi'
+import { lastTwelve, performance } from '../engine/performance'
+import { percent, plain, signedUsd, usd } from '../engine/numbers'
 
 const thousands = (v: number) => Math.abs(v) >= 10000 ? plain(v / 1000, 1) + ' B' : plain(v, 0)
 
@@ -33,6 +35,7 @@ export function TodayScreen() {
 
   const due = shiftMonth(today.slice(0, 7), -1)
   const year = yearly(results).at(-1)
+  const twelve = lastTwelve(results), recent = twelve && performance(twelve, usCpi), all = performance(results, usCpi)
   const changedAt = Number(meta.get('changedAt') ?? 0), backupAt = Number(meta.get('backupAt') ?? 0)
   const stale = meta.get('demo') !== true && changedAt > backupAt
   return <>
@@ -44,9 +47,10 @@ export function TodayScreen() {
         {last.property > 0 && <p className="muted">Ayrıca mülk: {usd(last.property)}</p>}
         {(last.record.usdTry ?? usdTry) && <p className="muted">{plain(last.close * (last.record.usdTry ?? usdTry!), 0)} ₺, kur {plain(last.record.usdTry ?? usdTry!, 2)}</p>}
         <p className="page-subtitle">Bu ay yatırımdan <Money value={last.result} signed /> (<Rate value={last.rate} />), net katkı {signedUsd(last.contribution - last.withdrawal)}</p></div>
-      <div className="grid grid-3">
+      <div className="grid grid-2">
         <Stat label={`${year.year} getirisi`} hint={<Money value={year.result} signed />}><Rate value={year.rate} /></Stat>
-        <Stat label="Baştan beri getiri" hint={`${monthName(results[0]!.month)} ayından beri, katkılar hariç`}><Rate value={last.index - 1} /></Stat>
+        {recent && recent.total !== null && <Stat label="Son 12 ay" hint={recent.real?.to === last.month && recent.real.total !== null ? `Enflasyon düşülünce ${percent(recent.real.total)}` : 'Katkılar hariç'}><Rate value={recent.total} /></Stat>}
+        <Stat label="Baştan beri getiri" hint={all?.annual != null ? `Yılda ortalama ${percent(all.annual)}` : `${monthName(results[0]!.month)} ayından beri, katkılar hariç`}><Rate value={last.index - 1} /></Stat>
         <Stat label="Zirveden uzaklık" hint="Katkılar hariç"><Rate value={last.drawdown > -0.0005 ? 0 : last.drawdown} /></Stat>
       </div>
       <Card title="Portföy değeri, dolar">

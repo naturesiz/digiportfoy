@@ -23,14 +23,14 @@ function ticks(min: number, max: number, count = 4) {
 }
 
 /** Tek serili zaman grafiği: çizgi ya da sıfırdan iki yana sütun. Dokunma, fare ve ok tuşlarıyla okunur. */
-export function TimeChart({ points, kind, label, format, height = 220 }: { points: Point[]; kind: 'line' | 'bars'; label: string; format: (v: number) => string; height?: number }) {
+export function TimeChart({ points, kind, label, format, height = 220, range }: { points: Point[]; range?: [number, number]; kind: 'line' | 'bars'; label: string; format: (v: number) => string; height?: number }) {
   const [ref, width] = useWidth()
   const [active, setActive] = useState<number | null>(null)
   if (!points.length) return null
   const values = points.map(p => p.value)
   const low = Math.min(...values), high = Math.max(...values)
   const pad = kind === 'line' ? (high - low || Math.abs(high) || 1) * 0.08 : 0
-  const scale = ticks(kind === 'bars' ? Math.min(0, low) : low - pad, kind === 'bars' ? Math.max(0, high) : high + pad)
+  const scale = range ? ticks(...range) : ticks(kind === 'bars' ? Math.min(0, low) : low - pad, kind === 'bars' ? Math.max(0, high) : high + pad)
   const min = scale[0]!, max = scale.at(-1)!
   const left = 52, bottom = 22, top = 8, right = 8
   const slot = (width - left - right) / points.length
@@ -75,8 +75,9 @@ export function TimeChart({ points, kind, label, format, height = 220 }: { point
   )
 }
 
-export function ShareBars({ items }: { items: Array<{ label: string; share: number; text: string }> }) {
-  const max = Math.max(...items.map(i => i.share), 0.0001)
+/** `full` verilmezse en büyük pay tam boy çizilir. */
+export function ShareBars({ items, full }: { items: Array<{ label: string; share: number; text: string }>; full?: number }) {
+  const max = full ?? Math.max(...items.map(i => i.share), 0.0001)
   return <div>{items.map(i => (
     <div className="bar-row" key={i.label}><span>{i.label}</span><span><i style={{ width: `${i.share / max * 100}%` }} /></span><span className="num">{i.text}</span></div>
   ))}</div>

@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # ABD enflasyonu her ayın ortasında açıklanır; yeni değerle yeniden yayınlanır.
+  schedule:
+    - cron: '0 6 18 * *'
 permissions:
   contents: read
 concurrency:
@@ -18,6 +21,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Kaynağa ulaşılamazsa depodaki son bilinen değerlerle devam edilir.
+      - run: node scripts/update-cpi.mjs
+        continue-on-error: true
       - run: npm run lint
       - run: npm run check
         env:

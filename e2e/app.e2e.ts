@@ -85,6 +85,17 @@ test('şifreli yedek alınır, silinen kayıtlar geri gelir', async ({ page }) =
   await expect(page.getByText('Toplam portföy')).toBeVisible()
 })
 
+test('getiri dönemleri ve iki skor görünür', async ({ page }) => {
+  await demo(page)
+  await expect(page.getByText('Son 12 ay', { exact: true })).toBeVisible()
+  await nav(page, 'Analiz')
+  const xirr = page.getByRole('row').filter({ hasText: 'Paranın yıllık getirisi' })
+  await expect(xirr.getByRole('cell').nth(1)).toHaveText(/^[+−-]?[\d.,]+%$/)
+  await expect(page.getByRole('heading', { name: 'Mevcut skor' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Yeni skor (v6)' })).toBeVisible()
+  await expect(page.getByText(/ABD enflasyonu/).last()).toBeVisible()
+})
+
 test('internetsiz açılır', async ({ page, context }) => {
   await demo(page)
   await expect(page.getByText('internetsiz de açılır')).toBeVisible({ timeout: 15000 })
