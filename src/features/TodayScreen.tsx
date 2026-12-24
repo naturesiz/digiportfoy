@@ -1,13 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
-import { ShareBars, TimeChart } from '../components/charts'
+import { TimeChart } from '../components/charts'
+import { PieChart } from '../components/diagrams'
 import { Card, Empty, Money, Notice, PageHeader, Rate, Stat } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { db } from '../db/db'
 import { demoData } from '../db/demo'
 import { replaceAll } from '../db/repo'
 import { usCpi } from '../engine/cpi'
+import { growth } from '../engine/history'
 import { trCpi } from '../engine/market'
 import { classResults, shiftMonth, yearly } from '../engine/months'
 import { compact, percent, plain } from '../engine/numbers'
@@ -45,6 +47,7 @@ export function TodayScreen() {
   const up = moved.filter(p => p.unrealised! > 0).slice(0, 4), down = moved.filter(p => p.unrealised! < 0).slice(-4).reverse()
   const income = transactions.filter(t => t.type === 'income' && t.date.startsWith(today.slice(0, 4))).reduce<number | null>((s, t) => { const f = factor(t, unit); return s === null || f === null ? null : s + (t.quantity * t.price - t.fee) * f }, 0)
   const classes = classResults(view, accounts).filter(c => c.share !== null && c.close > 0)
+  const source = growth(view.slice(-1), 'month')[0]!
   const latest = [...transactions].sort(byDate).slice(-5).reverse()
   return <>
     <PageHeader title="Bugün" subtitle={last ? `${monthName(last.month)} kapanışına göre` : 'Henüz ay kapanışı yok'} />
@@ -54,7 +57,9 @@ export function TodayScreen() {
       <div><div className="stat-label">Toplam portföy</div><div className="hero">{amount(now.close, unit)}</div>
         {closeRate && <p className="muted">{unit === 'USD' ? amount(last.close * closeRate, 'TRY') : amount(last.close, 'USD')}, kur {plain(closeRate, 2)}</p>}
         {now.property > 0 && <p className="muted">Ayrıca mülk: {amount(now.property, unit)}</p>}
-        <p className="page-subtitle">{monthName(last.month)} getirisi <Money value={now.result} signed /> (<Rate value={now.rate} />), net katkı {signedAmount(now.contribution - now.withdrawal, unit)}</p></div>
+        <p className="page-subtitle">{monthName(last.month)} getirisi <Money value={now.result} signed /> (<Rate value={now.rate} />)</p>
+        {now.open > 0 && <div className="flow-sums today-sums"><span>{monthName(now.month)} değişimi <strong className={now.close < now.open ? 'down' : 'up'}>{signedAmount(now.close - now.open, unit)}</strong></span>
+          {([['Maaştan', source.saving], [source.outside < 0 ? 'Portföy dışında kalan' : 'Dışarıdan', source.outside], ['Yatırım', source.result]] as const).filter(x => Math.abs(x[1]) >= 0.5).map(([name, v]) => <span key={name}>{name} <strong>{signedAmount(v, unit)}</strong></span>)}</div>}</div>
       <div className="grid grid-tiles">
         <Stat label={`${year.year} getirisi`} hint={<Money value={year.result} signed />}><Rate value={year.rate} /></Stat>
         {recent && recent.total !== null && <Stat label="Son 12 ay" hint={recent.real?.to === last.month && recent.real.total !== null ? `Enflasyon düşülünce ${percent(recent.real.total)}` : 'Katkılar hariç'}><Rate value={recent.total} /></Stat>}
@@ -71,7 +76,7 @@ export function TodayScreen() {
       </Card>
       <PlansCard />
       <div className="grid grid-wide">
-        {classes.length > 0 && <Card title="Neye yatırılı?"><ShareBars items={classes.map(c => ({ label: c.assetClass, share: c.share!, text: `${plain(c.share! * 100, 1)}% · ${amount(c.close, unit)}` }))} /></Card>}
+        {classes.length > 0 && <Card title="Neye yatırılı?"><PieChart label="Portföyün sınıflara dağılımı" slices={classes.toSorted((a, b) => b.close - a.close).map(c => ({ name: c.assetClass, value: c.close }))} format={v => amount(v, unit)} total={amount(now.close, unit)} /></Card>}
         <Card title="Aylık getiri"><TimeChart kind="bars" label="Son 12 ayın getirisi" format={compact}
           points={view.slice(-12).map(r => ({ label: shortMonth(r.month), value: r.result, tip: <><strong>{signedAmount(r.result, unit)}</strong>{percent(r.rate)}<br />{monthName(r.month)}</> }))} /></Card>
       </div>

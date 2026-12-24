@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cashMonths, resilience, savingChange, savingYears, type CashMonth } from './cashflow'
-import { contributionBase, drawdowns, lossFrequency, rollingSharpe, rollingVolatility, rollingXirr, warnings, wealthSteps } from './history'
+import { contributionBase, drawdowns, growth, lossFrequency, rollingSharpe, rollingVolatility, rollingXirr, warnings, wealthSteps } from './history'
 import { computeMonths, currencySplit, propertyIds, shiftMonth } from './months'
 import { setMasked, compact, percent, signedUsd, usd } from './numbers'
 import { startRiskPlan, tryWeights } from './risk'
@@ -63,6 +63,12 @@ describe('geçmiş', () => {
 
 describe('nakit akışı', () => {
   const cash = (salary: number, expenses: number, invest: number, i = 0) => ({ month: shiftMonth('2024-01', i), salary, expenses, invest, saving: salary - expenses, cash: salary - expenses + invest }) as CashMonth
+  it('büyümenin kaynakları: maaş, dışarıdan ve yatırım kapanışı verir', () => {
+    const list = months([0.1, -0.1, 0.05], { contribution: 50, salary: 100, expenses: 70 }), byMonth = growth(list, 'month'), [year] = growth(list, 'year')
+    expect(byMonth.map(g => [g.saving, g.outside])).toEqual([[30, 20], [30, 20], [30, 20]])
+    for (const g of [...byMonth, year!]) expect(g.open + g.saving + g.outside + g.result + g.gap).toBeCloseTo(g.close, 9)
+    expect(year).toMatchObject({ months: 3, saving: 90, outside: 60 }); expect(year!.gap).toBeCloseTo(0, 9)
+  })
   it('12 aylık tasarruf oranı ve değişimin iki parçası', () => {
     const list = Array.from({ length: 24 }, (_, i) => i < 12 ? cash(100, 60, 0, i) : cash(120, 66, 0, i)), years = savingYears(list, m => m < '2025' ? 100 : 110)
     expect(years).toHaveLength(13)

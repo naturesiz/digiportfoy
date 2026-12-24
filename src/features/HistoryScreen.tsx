@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
-import { StepChart } from '../components/diagrams'
+import { StackChart, StepChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Rate, Stat } from '../components/ui'
-import { contributionBase, drawdowns, lossFrequency, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
+import { contributionBase, drawdowns, growth, lossFrequency, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
 import { propertyIds } from '../engine/months'
 import { compact, percent, plain } from '../engine/numbers'
 import { yearPeriods } from '../engine/periods'
@@ -37,6 +37,9 @@ export default function HistoryScreen() {
       <StepChart steps={steps} format={(v, signed) => signed ? signedAmount(v, unit) : show(v)} />
       <p className="field-hint">Mavi: senin eklediğin ya da çektiğin para. Yeşil ve kırmızı: yatırımın kazancı ve kaybı. Mülk sayılmaz.</p>
     </Card>
+    <GrowthCard />
+    {years.length > 1 && <Card title="Yıl yıl servet basamakları"><div className="year-steps">{growth(view, 'year').map(g => <section key={g.key}><h3 className="heat-year">{g.key}{g.months < 12 && `, ${g.months} ay`}</h3>
+      <StepChart format={(v, signed) => signed ? signedAmount(v, unit) : show(v)} steps={[{ label: 'Açılış', kind: 'total', value: g.open }, ...([['Maaştan artan', 'flow', g.saving], [g.outside < 0 ? 'Portföy dışında kalan' : 'Dışarıdan eklenen', 'flow', g.outside], ['Yatırım', 'result', g.result], ['Açıklanamayan fark', 'flow', g.gap]] as const).filter(s => Math.abs(s[2]) >= 0.5).map(([label, kind, value]) => ({ label, kind, value })), { label: 'Kapanış', kind: 'total', value: g.close }]} /></section>)}</div></Card>}
     <Card title="Portföyün ne kadarını sen koydun?">
       <TimeChart kind="line" label="Portföy ve koyduğun para" name="Portföy" format={compact} others={[{ name: 'Koyduğun para', values: base }]}
         points={view.map((r, i) => ({ label: shortMonth(r.month), value: r.close, tip: <><strong>{show(r.close)}</strong>Koyduğun {show(base[i]!)}<br />Yatırımdan {signedAmount(r.close - base[i]!, unit)}<br />{monthName(r.month)}</> }))} />
@@ -72,4 +75,17 @@ export default function HistoryScreen() {
       <p className="field-hint">1 ve üstü iyi, 0’ın altı risksiz getiriden kötü. Dolar bazında; risksiz oran %{plain(riskFree * 100, 1)}.</p></Card>}
     <ScoreScatter pairs={pairs} />
   </>
+}
+
+/** Maaştan artan, dışarıdan eklenen ve yatırımın getirdiği; ay ay ya da yıl yıl. */
+function GrowthCard() {
+  const { view, unit } = useData(), [by, setBy] = useState<'month' | 'year'>('month')
+  const list = growth(view, by), whole = growth(view, 'year'), add = (key: 'saving' | 'outside' | 'result') => whole.reduce((s, g) => s + g[key], 0), total = add('saving') + add('outside') + add('result')
+  const rows = [['Maaştan artan', add('saving')], ['Dışarıdan eklenen', add('outside')], ['Yatırım', add('result')]] as const
+  return <Card title="Portföyü büyüten ne?">
+    <div className="controls spaced"><div className="segmented" role="group" aria-label="Büyümenin dönemi">{([['month', 'Ay ay'], ['year', 'Yıl yıl']] as const).map(([key, name]) => <button key={key} type="button" aria-pressed={by === key} onClick={() => setBy(key)}>{name}</button>)}</div></div>
+    <StackChart label="Portföyü büyüten kaynaklar" height={240} format={compact} names={rows.map(r => r[0])} colors={['cat-1', 'cat-4', 'cat-3']}
+      columns={list.map(g => ({ label: by === 'year' ? g.key : shortMonth(g.key), parts: [g.saving, g.outside, g.result], tip: <><strong>{signedAmount(g.saving + g.outside + g.result, unit)}</strong>Maaştan {signedAmount(g.saving, unit)}<br />Dışarıdan {signedAmount(g.outside, unit)}<br />Yatırım {signedAmount(g.result, unit)}<br />{by === 'year' ? g.key : monthName(g.key)}</> }))} />
+    <div className="table-wrap"><table className="table"><thead><tr><th>Baştan beri</th><th className="n">Tutar</th><th className="n">Büyümedeki payı</th></tr></thead><tbody>{rows.map(([name, v]) => <tr key={name}><td><strong>{name}</strong></td><td className="n">{signedAmount(v, unit)}</td><td className="n">{total > 0 ? '%' + plain(v / total * 100, 0) : '–'}</td></tr>)}</tbody></table></div>
+  </Card>
 }

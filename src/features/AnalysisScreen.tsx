@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { amount, monthName, shortMonth, signedAmount, useData, useShow } from '../app/data'
 import { ShareBars, TimeChart } from '../components/charts'
+import { PieChart } from '../components/diagrams'
 import { AnalysisHeader, PlanDialog, type Spec } from '../components/PlanForm'
 import { Card, Empty, Money, Rate, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
@@ -97,9 +98,11 @@ export default function AnalysisScreen() {
     {last && <AccountsCard results={seen} cpi={cpi} />}
     <ClassMonthsCard results={seen} />
     {last && <div className="grid grid-wide"><NetWorthCard last={last} /><ActiveCard groups={groups} /></div>}
-    {classes.length > 0 && <Card title="Eldeki ürünlerin dağılımı"><ShareBars items={classes} /></Card>}
-    {picked && inClass.length > 0 && <Card title="Sınıfın içindeki ürünler" action={<select className="select" style={{ width: 'auto' }} aria-label="Sınıf" value={picked} onChange={e => setStock(e.target.value)}>{classes.map(c => <option key={c.label}>{c.label}</option>)}</select>}>
-      <ShareBars items={inClass.map(p => ({ label: p.asset.ticker, share: classTotal ? p.value! / classTotal : 0, text: `${plain(classTotal ? p.value! / classTotal * 100 : 0, 1)}% · ${amount(p.value!, unit)}` }))} /></Card>}
+    {picked && <Card title="Eldeki ürünlerin dağılımı"><div className="split">
+      <PieChart label="Eldeki ürünlerin sınıflara dağılımı" slices={classes.map(c => ({ name: c.label, value: byClass.get(c.label)! }))} format={v => amount(v, unit)} total={amount(value, unit)} picked={picked} onPick={setStock} />
+      <div><h3 className="section-title">{picked}, {inClass.length} ürün</h3><div className="list">{inClass.map(p => <div className="list-row" key={p.asset.id}><span className="grow"><strong>{p.asset.ticker}</strong><span className="subtle small">sınıfın %{plain(classTotal ? p.value! / classTotal * 100 : 0, 1)} kadarı{p.cost !== null && `, maliyet ${amount(p.cost, unit)}`}</span></span>
+        <span className="num" style={{ textAlign: 'right' }}><strong>{amount(p.value!, unit)}</strong>{p.unrealised !== null && <span className="small"><Money value={p.unrealised} signed /> <Rate value={p.unrealisedRate} /></span>}</span></div>)}</div></div>
+    </div></Card>}
     {editing && <PlanDialog title="Hedef" specs={GOAL} initial={goalPlan ?? {}} note="Plan ilk ay kapanışından başlar; her ay getiri işler, birikim eklenir." onClose={() => setEditing(false)}
       onSave={v => savePlan({ ...goalPlan, id: 'goal', ...v, updatedAt: Date.now() })} />}
   </>

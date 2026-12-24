@@ -26,6 +26,20 @@ export function wealthSteps(list: MonthResult[], accounts: Account[], excluded: 
   return [{ label: 'Başlangıç', kind: 'total', value: first.open }, ...steps.filter(s => Math.abs(s.value) >= 0.5), { label: 'Bitiş', kind: 'total', value: last.close }]
 }
 
+export interface Growth { key: string; open: number; close: number; /** Maaştan artıp portföye giren, dışarıdan eklenen (eksi: çekilen) ve yatırımın getirdiği. */ saving: number; outside: number; result: number; gap: number; months: number }
+/** Portföyün ay ay ya da yıl yıl hangi kaynaktan büyüdüğü. Maaşı yazılmamış ayda giren paranın tamamı dışarıdan sayılır. */
+export function growth(results: MonthResult[], by: 'month' | 'year'): Growth[] {
+  const list: Growth[] = []
+  for (const r of results) {
+    const key = by === 'year' ? r.month.slice(0, 4) : r.month, net = r.contribution - r.withdrawal, { salary, expenses } = r.record
+    const saving = salary === null || expenses === null ? 0 : salary - expenses, last = list.at(-1), own = last?.key === key ? last : { key, open: last?.close ?? r.open, close: 0, saving: 0, outside: 0, result: 0, gap: 0, months: 0 }
+    if (own !== last) list.push(own)
+    own.saving += saving; own.outside += net - saving; own.result += r.result; own.close = r.close; own.months++
+    own.gap = own.close - own.open - own.saving - own.outside - own.result
+  }
+  return list
+}
+
 /** Yalnız başlangıç parası ve sonradan eklenenler; üstü yatırımın kazandırdığıdır. */
 export function contributionBase(results: MonthResult[]) {
   let sum = results[0]?.open ?? 0

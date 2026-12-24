@@ -50,13 +50,19 @@ export function ScatterChart({ dots, label, range, xName, yName, format }: { dot
 }
 
 export interface Stack { label: string; parts: number[]; tip: ReactNode }
-/** Parçaları üst üste yığılan sütunlar; artılar sıfırın üstünde, eksiler altında. `colors` renk değişkeni adlarıdır. */
-export function StackChart({ columns, names, colors, label, format, height = 220 }: { columns: Stack[]; names: string[]; colors?: string[]; label: string; format: (v: number) => string; height?: number }) {
+/**
+ * Parçaları üst üste yığılan sütunlar; artılar sıfırın üstünde, eksiler altında. `colors` renk değişkeni adlarıdır.
+ * `groups` parçaları yan yana duran sütunlara ayırır; `line` sütunların üstüne çizilen toplamdır.
+ */
+export function StackChart({ columns, names, colors, label, format, height = 220, groups, line }: {
+  columns: Stack[]; names: string[]; colors?: string[]; label: string; format: (v: number) => string; height?: number; groups?: number[]; line?: { name: string; values: number[] }
+}) {
   const [ref, width] = useWidth()
   const [active, setActive] = useState<number | null>(null)
-  const sum = (c: Stack, sign: 1 | -1) => c.parts.reduce((s, v) => v * sign > 0 ? s + v : s, 0)
-  const scale = ticks(Math.min(0, ...columns.map(c => sum(c, -1))), Math.max(0, ...columns.map(c => sum(c, 1)))), min = scale[0]!, max = scale.at(-1)!
-  const left = 52, bottom = 22, top = 8, right = 8, slot = (width - left - right) / Math.max(1, columns.length), bar = Math.min(28, Math.max(3, slot - 3))
+  const count = groups ? Math.max(...groups) + 1 : 1, group = (k: number) => groups?.[k] ?? 0
+  const sum = (c: Stack, sign: 1 | -1) => Array.from({ length: count }, (_, g) => c.parts.reduce((s, v, k) => group(k) === g && v * sign > 0 ? s + v : s, 0)).reduce((a, b) => sign > 0 ? Math.max(a, b) : Math.min(a, b))
+  const scale = ticks(Math.min(0, ...columns.map(c => sum(c, -1)), ...line?.values ?? []), Math.max(0, ...columns.map(c => sum(c, 1)), ...line?.values ?? [])), min = scale[0]!, max = scale.at(-1)!
+  const left = 52, bottom = 22, top = 8, right = 8, slot = (width - left - right) / Math.max(1, columns.length), bar = Math.min(28, Math.max(2.5, (slot - 3 - (count - 1)) / count))
   const x = (i: number) => left + slot * (i + 0.5), y = (v: number) => top + (max - v) / (max - min || 1) * (height - top - bottom), every = Math.ceil(56 / slot)
   const paint = (k: number) => `var(--c-${colors?.[k] ?? 'cat-' + (k + 1)})`, point = active === null ? undefined : columns[active]
   const pick = (e: PointerEvent<HTMLDivElement>) => { const box = e.currentTarget.getBoundingClientRect(); setActive(Math.min(columns.length - 1, Math.max(0, Math.floor((e.clientX - box.left - left) / slot)))) }
@@ -65,34 +71,36 @@ export function StackChart({ columns, names, colors, label, format, height = 220
     <svg width={width} height={height} aria-hidden>
       {scale.map(v => <g key={v}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke={v === 0 ? 'var(--c-border-strong)' : 'var(--c-border)'} /><text x={left - 8} y={y(v) + 4} textAnchor="end">{format(v)}</text></g>)}
       {columns.map((c, i) => {
-        let up = 0, down = 0
+        const up = Array<number>(count).fill(0), down = Array<number>(count).fill(0)
         return <g key={c.label} opacity={active === null || active === i ? 1 : 0.45}>{c.parts.map((v, k) => {
           if (!v) return null
-          const from = v > 0 ? up : down, to = from + v
-          if (v > 0) up = to; else down = to
+          const g = group(k), side = v > 0 ? up : down, from = side[g]!, to = from + v
+          side[g] = to
           // Parçalar arasında yüzey rengi ince bir boşluk kalır.
           const y0 = Math.min(y(from), y(to)), h = Math.abs(y(from) - y(to))
-          return <rect key={k} x={x(i) - bar / 2} y={y0} width={bar} height={Math.max(0.5, h - (h > 3 ? 1.5 : 0))} rx={h > 4 ? 1.5 : 0} fill={paint(k)} />
+          return <rect key={k} x={x(i) - (bar * count + count - 1) / 2 + g * (bar + 1)} y={y0} width={bar} height={Math.max(0.5, h - (h > 3 ? 1.5 : 0))} rx={h > 4 ? 1.5 : 0} fill={paint(k)} />
         })}</g> })}
+      {line && <><path d={line.values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join('')} fill="none" stroke="var(--c-text)" strokeWidth={2} strokeLinejoin="round" />
+        {line.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={active === i ? 5 : slot > 16 ? 3.5 : 0} fill="var(--c-text)" stroke="var(--c-surface)" strokeWidth={1.5} />)}</>}
       {columns.map((c, i) => (columns.length - 1 - i) % every === 0 && <text key={c.label} x={x(i)} y={height - 4} textAnchor="middle">{c.label}</text>)}
     </svg>
     {point && <div className="chart-tip" aria-live="polite" style={x(active!) > width / 2 ? { right: width - x(active!) + 12 } : { left: x(active!) + 12 }}>{point.tip}</div>}
-    <div className="legend">{names.map((n, k) => <span key={n}><i className="swatch" style={{ background: paint(k) }} />{n}</span>)}</div>
+    <div className="legend">{names.map((n, k) => <span key={n}><i className="swatch" style={{ background: paint(k) }} />{n}</span>)}{line && <span><i className="swatch line" />{line.name}</span>}</div>
   </div>
 }
 
 export interface Slice { name: string; value: number }
-/** Halka biçiminde pay grafiği; her dilimin adı, tutarı ve payı yanında yazar. Son dilim "Diğer" ise gridir. */
-export function PieChart({ slices, label, format, total }: { slices: Slice[]; label: string; format: (v: number) => string; total: string }) {
+/** Halka biçiminde pay grafiği; her dilimin adı, tutarı ve payı yanında yazar. Beşinciden sonrakiler ve "Diğer" gridir. `onPick` verilirse adına dokunulan dilim seçilir. */
+export function PieChart({ slices, label, format, total, picked, onPick }: { slices: Slice[]; label: string; format: (v: number) => string; total: string; picked?: string; onPick?: (name: string) => void }) {
   const sum = slices.reduce((s, x) => s + x.value, 0), r = 40, round = 2 * Math.PI * r
   if (sum <= 0) return null
-  const paint = (s: Slice, i: number) => s.name === 'Diğer' || i > 4 ? 'var(--c-border-strong)' : `var(--c-cat-${i + 1})`
+  const paint = (s: Slice, i: number) => s.name === 'Diğer' ? 'var(--c-border-strong)' : i > 4 ? `color-mix(in srgb, var(--c-text-3) ${Math.max(20, 85 - (i - 5) * 25)}%, var(--c-surface))` : `var(--c-cat-${i + 1})`
   return <div className="pie" role="group" aria-label={label}>
     <svg viewBox="0 0 100 100" aria-hidden>{slices.map((s, i) => {
       const from = slices.slice(0, i).reduce((a, x) => a + x.value, 0) / sum * round, size = s.value / sum * round, gap = slices.length > 1 ? 1 : 0
-      return <circle key={s.name} cx={50} cy={50} r={r} fill="none" stroke={paint(s, i)} strokeWidth={16} strokeDasharray={`${Math.max(0.3, size - gap)} ${round}`} strokeDashoffset={-from} transform="rotate(-90 50 50)" />
+      return <circle key={s.name} cx={50} cy={50} r={r} fill="none" stroke={paint(s, i)} strokeWidth={picked === s.name ? 20 : 16} onClick={onPick && (() => onPick(s.name))} strokeDasharray={`${Math.max(0.3, size - gap)} ${round}`} strokeDashoffset={-from} transform="rotate(-90 50 50)" />
     })}</svg>
-    <ul>{slices.map((s, i) => <li key={s.name}><i style={{ background: paint(s, i) }} /><span className="grow">{s.name}</span><span className="num">{format(s.value)}</span><strong className="num">%{Math.round(s.value / sum * 100)}</strong></li>)}
+    <ul>{slices.map((s, i) => <li key={s.name}><i style={{ background: paint(s, i) }} />{onPick ? <button type="button" className="link-btn" aria-pressed={picked === s.name} onClick={() => onPick(s.name)}>{s.name}</button> : <span className="grow">{s.name}</span>}<span className="num">{format(s.value)}</span><strong className="num">%{Math.round(s.value / sum * 100)}</strong></li>)}
       <li className="pie-total"><i /><span className="grow">Toplam</span><strong className="num">{total}</strong><span /></li></ul>
   </div>
 }
