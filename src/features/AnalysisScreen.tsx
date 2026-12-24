@@ -6,12 +6,13 @@ import { Card, Empty, Money, Rate, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
 import { goalProgress } from '../engine/goal'
-import { nasdaqChange, trCpi } from '../engine/market'
-import { classResults, shiftMonth, tlShare, yearly } from '../engine/months'
-import { versusMarket, yearPeriods } from '../engine/periods'
+import { trCpi } from '../engine/market'
+import { classResults, tlShare, yearly } from '../engine/months'
+import { yearPeriods } from '../engine/periods'
 import { rollingXirr } from '../engine/history'
 import { rollingYear } from '../engine/performance'
 import { ReturnsCard } from './ReturnsCard'
+import { VersusCard } from './VersusCard'
 import { compact, percent, plain } from '../engine/numbers'
 import { computePositions } from '../engine/positions'
 
@@ -40,10 +41,6 @@ export default function AnalysisScreen() {
   const seen = end < 0 ? results : results.slice(0, end + 1), last = seen.at(-1)
   const groups = classResults(seen, accounts), tl = last ? tlShare(last, accounts) : null
   const goalPlan = plans.find(p => p.id === 'goal'), goal = goalPlan ? goalProgress(inUsd, goalPlan) : null
-  const inflation = (m: string) => { const now = cpi(m), before = cpi(shiftMonth(m, -1)); return now && before ? now.value / before.value - 1 : null }
-  // TL seçiliyken Nasdaq'ın getirisine doların o ayki artışı da eklenir.
-  const nasdaq = (m: string) => { const change = nasdaqChange(m); if (unit === 'USD' || change === null) return change; const now = lira?.end(m), before = lira?.end(shiftMonth(m, -1)); return now && before ? (1 + change) * now / before - 1 : null }
-  const versus = versusMarket(results, nasdaq, inflation), known = versus.findLast(v => v.market !== null)
   const picked = classes.some(c => c.label === stock) ? stock! : classes[0]?.label
   const inClass = positions.filter(p => p.asset.assetClass === picked).toSorted((a, b) => b.value! - a.value!), classTotal = picked ? byClass.get(picked)! : 0
   const best = rated.toSorted((a, b) => b.rate! - a.rate!)
@@ -63,12 +60,7 @@ export default function AnalysisScreen() {
             points={results.map((r, i) => ({ label: shortMonth(r.month), value: r.close, tip: <><strong>{amount(r.close, unit)}</strong>Plan {show(goal.path[i]!, lira?.end(r.month))}<br />{monthName(r.month)}</> }))} />
         </> : <p className="muted">Yıllık getiri ve aylık birikim hedefini yaz; portföyünün planın önünde mi gerisinde mi olduğu burada çıksın.</p>}
       </Card>
-      {versus.length > 1 && <Card title="Nasdaq ve enflasyonla karşılaştırma">
-        <TimeChart kind="line" label={`Portföy, Nasdaq ve ${place} enflasyonu; başlangıç 100`} name="Portföy" format={v => plain(v, 0)}
-          others={[{ name: 'Nasdaq', values: versus.map(v => v.market) }, { name: `${place} enflasyonu`, values: versus.map(v => v.prices) }]}
-          points={versus.map(v => ({ label: shortMonth(v.month), value: v.own, tip: <><strong>{plain(v.own, 1)}</strong>Nasdaq {v.market === null ? '–' : plain(v.market, 1)}<br />Enflasyon {v.prices === null ? '–' : plain(v.prices, 1)}<br />{monthName(v.month)}</> }))} />
-        <p className="field-hint">Başlangıçta üçü de 100. Katkılar sayılmaz.{known && ` ${monthName(known.month)} sonunda 100 ${unit === 'TRY' ? 'lira' : 'dolar'} portföyünde ${plain(known.own, 0)}, Nasdaq’ta ${plain(known.market!, 0)} ${unit === 'TRY' ? 'lira' : 'dolar'} olurdu.`}</p>
-      </Card>}
+      <VersusCard />
       <div className="grid grid-3">
         <Stat label="En iyi ay" hint={monthName(best[0]!.month)}><Rate value={best[0]!.rate} /></Stat>
         <Stat label="En kötü ay" hint={monthName(best.at(-1)!.month)}><Rate value={best.at(-1)!.rate} /></Stat>

@@ -26,6 +26,7 @@ const HistoryScreen = lazy(() => import('../features/HistoryScreen'))
 const BudgetScreen = lazy(() => import('../features/BudgetScreen'))
 const HouseScreen = lazy(() => import('../features/HouseScreen'))
 const LoansScreen = lazy(() => import('../features/LoansScreen'))
+const GoldScreen = lazy(() => import('../features/GoldScreen'))
 const ExpensesScreen = lazy(() => import('../features/ExpensesScreen'))
 const SettingsScreen = lazy(() => import('../features/SettingsScreen'))
 
@@ -43,7 +44,7 @@ const NAV = [
   { to: '/islemler', icon: ArrowLeftRight, label: 'İşlemler' }, { to: '/kapanis', icon: CalendarCheck, label: 'Ay Kapanışı' },
   { to: '/analiz', icon: BarChart3, label: 'Analiz' },
 ]
-const PLANS = [{ to: '/analiz/nakit', label: 'Nakit akışı' }, { to: '/analiz/gecmis', label: 'Geçmiş' }, { to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/harcama', label: 'Harcama' }]
+const PLANS = [{ to: '/analiz/nakit', label: 'Nakit akışı' }, { to: '/analiz/gecmis', label: 'Geçmiş' }, { to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/altin', label: 'Altın ve kur' }, { to: '/analiz/harcama', label: 'Harcama' }]
 
 function Shell() {
   const { meta, unit, lira } = useData()
@@ -133,6 +134,7 @@ export function App({ router: Router = HashRouter }: { router?: ComponentType<{ 
               <Route path="/analiz/ev" element={<HouseScreen />} />
               <Route path="/analiz/kredi" element={<LoansScreen />} />
               <Route path="/analiz/butce" element={<BudgetScreen />} />
+              <Route path="/analiz/altin" element={<GoldScreen />} />
               <Route path="/analiz/harcama" element={<ExpensesScreen />} />
               <Route path="/ayarlar" element={<SettingsScreen />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -67,7 +67,8 @@ export function demoData(currentMonth: string): Data {
     { id: 'simulation', volatility: null, inflation: 0.025, paths: 5000, seed: 42, updatedAt: now,
       phases: [{ from: shiftMonth(last, 1), name: 'Bugün', monthly: 1400, growth: 0.01 }, { from: shiftMonth(last, 23), name: 'Kredi bittikten sonra', monthly: 1900, growth: 0.01 }] },
   ]
-  const loans: Loan[] = [{ id: 'ornek-kredi', name: 'Örnek kredi', month: shiftMonth(last, -14), principal: 600000, monthlyRate: 0.031, months: 36, usdTry: null, updatedAt: now }]
+  const loans: Loan[] = [{ id: 'ornek-kredi', name: 'Örnek kredi', month: shiftMonth(last, -14), principal: 600000, monthlyRate: 0.031, months: 36, usdTry: null, updatedAt: now },
+    { id: 'ornek-kredi-2', name: 'Örnek eski kredi', month: shiftMonth(last, -34), principal: 250000, monthlyRate: 0.019, months: 24, usdTry: null, closed: shiftMonth(last, -18), updatedAt: now }]
   const spending: Array<[string, string, number]> = [
     ['Örnek Market', 'Market', 14200], ['Örnek Okul', 'Eğitim', 21000], ['Örnek Akaryakıt', 'Ulaşım', 6400], ['Örnek Lokanta', 'Yeme içme', 8300],
     ['Örnek Elektrik', 'Faturalar', 4100], ['Örnek Giyim', 'Giyim', 5200], ['Örnek Eczane', 'Sağlık', 2300], ['Örnek Tatil', 'Seyahat', 9800],

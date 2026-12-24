@@ -89,8 +89,9 @@ test('dönem getirileri toplanmaz, işletilir', () => {
   expect(y!.quarters[2]).toBeNull()
   // Mart eksik; yılın oranı uydurulmaz.
   expect(y!.total.rate).toBeNull()
-  const v = versusMarket(r.slice(0, 2), m => m === '2026-01' ? 0.05 : null, () => 0.01)
-  expect([v[0]!.market, v[1]!.market]).toEqual([105, null])
+  const v = versusMarket(r.slice(0, 2), [m => m === '2026-01' ? 0.05 : null, () => 0.01])
+  expect([v[0]!.others[0], v[1]!.others[0]]).toEqual([105, null])
+  expect(v[1]!.others[1]).toBeCloseTo(102.01)
   expect(v[1]!.own).toBeCloseTo(121)
 })
 

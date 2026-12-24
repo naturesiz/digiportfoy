@@ -319,4 +319,10 @@
 .states .state-short, .state-key.state-short { background: color-mix(in srgb, var(--c-danger) 34%, var(--c-surface)); }
 .form-grid.spaced { margin: var(--space-4) 0; }
 .controls.spaced { margin: 0 0 var(--space-4); }
-@media (max-width: 600px) { .form-grid.spaced { grid-template-columns: 1fr 1fr; align-items: end; } }
+@media (max-width: 600px) { .form-grid.spaced:not(.wide) { grid-template-columns: 1fr 1fr; align-items: end; } }
+.bar-row .split { display: flex; gap: 2px; }
+.bar-row .split i { border-radius: 0; }
+.bar-row .split i:last-child { border-radius: 0 4px 4px 0; }
+.bar-row .second, .swatch.second { background: var(--c-text-3); }
+.swatch { width: 14px; height: 10px; border-radius: 2px; background: var(--c-info); }
+.grid + .chart { margin-top: var(--space-5); }

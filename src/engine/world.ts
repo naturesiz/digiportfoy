@@ -1,0 +1,73 @@
+import market from '../data/market.json'
+import { usCpi } from './cpi'
+import { trCpi, usdTryRates } from './market'
+import { shiftMonth } from './months'
+import type { Unit } from './positions'
+
+type Series = Readonly<Record<string, number>>
+const gold = market.gold as Series, sp500 = market.sp500 as Series, eurUsd = market.eurUsd as Series, oldRates = market.usdTry as Series, oldUs = market.usCpi as Series, oldTr = market.trCpi as Series
+/** Bir ons kaç gram. */
+export const OUNCE = 31.1034768
+export const FIRST_MONTH = '2003-01'
+export const lastGoldMonth = Object.keys(gold).at(-1)!
+
+/** Bir ons altının ay ortalaması, dolar. */
+export const goldOunce = (month: string) => gold[month] ?? null
+/** Bir euro kaç dolar, ay sonu. */
+export const euro = (month: string) => eurUsd[month] ?? null
+/** 2003'ten beri aylık ortalama USD/TL; eski yıllar FRED, 2020'den sonrası TCMB. */
+export const longUsdTry = (month: string) => usdTryRates[month]?.average ?? oldRates[month] ?? null
+export const longUsCpi = (month: string) => usCpi(month)?.value ?? oldUs[month] ?? null
+const joint = '2019-12', step = oldTr[joint]! / trCpi(joint)!.value
+/** 2003'ten beri TÜFE; iki seri Aralık 2019'da aynı değere oturtulur. */
+export function longTrCpi(month: string) {
+  if (month <= joint) return oldTr[month] ?? null
+  const now = trCpi(month)
+  return now ? now.value * step : null
+}
+/** Bir gram altının ay ortalaması. */
+export function goldGram(month: string, unit: Unit): number | null {
+  const ounce = goldOunce(month), rate = unit === 'TRY' ? longUsdTry(month) : 1
+  return ounce && rate ? ounce / OUNCE * rate : null
+}
+
+const change = (value: (month: string) => number | null) => (month: string) => { const now = value(month), before = value(shiftMonth(month, -1)); return now && before ? now / before - 1 : null }
+/** S&P 500'ün ay sonundan ay sonuna değişimi; temettü sayılmaz. */
+export const sp500Change = change(m => sp500[m] ?? null)
+export const goldChange = change(goldOunce)
+
+export function monthRange(from: string, to: string) {
+  const list: string[] = []
+  for (let m = from; m <= to; m = shiftMonth(m, 1)) list.push(m)
+  return list
+}
+
+export interface GoldMonth { month: string; price: number; grams: number; cost: number; value: number }
+/** Her ay aynı tutarla altın alınsaydı. Fiyatı bilinmeyen ay atlanır. */
+export function monthlyGold(from: string, to: string, monthly: number, price: (month: string) => number | null): GoldMonth[] {
+  let grams = 0, cost = 0
+  return monthRange(from, to).flatMap(month => {
+    const p = price(month)
+    if (!p) return []
+    grams += monthly / p; cost += monthly
+    return [{ month, price: p, grams, cost, value: grams * p }]
+  })
+}
+
+export interface FairRate { month: string; actual: number; fair: number }
+/** Başlangıç ayındaki kur iki ülkenin enflasyon farkı kadar artsaydı. İki endeks de yayınlanmış son aya kadar gider. */
+export function fairRates(from: string): FairRate[] {
+  const rate = longUsdTry(from), tr = longTrCpi(from), us = longUsCpi(from)
+  if (!rate || !tr || !us) return []
+  return monthRange(from, Object.keys(usdTryRates).sort().at(-1)!).flatMap(month => {
+    const actual = longUsdTry(month), t = longTrCpi(month), u = longUsCpi(month)
+    return actual && t && u ? [{ month, actual, fair: rate * (t / tr) / (u / us) }] : []
+  })
+}
+export interface RateYear { year: string; month: string; turkey: number | null; america: number | null; actual: number; fair: number; balance: number | null }
+/** Her yılın son yayınlanan ayı. Enflasyon bir yıl öncesine göredir. */
+export function rateYears(list: FairRate[]): RateYear[] {
+  const years = new Map(list.map(r => [r.month.slice(0, 4), r]))
+  const yearly = (value: (m: string) => number | null, month: string) => { const now = value(month), before = value(shiftMonth(month, -12)); return now && before ? now / before - 1 : null }
+  return [...years].map(([year, r]) => ({ year, ...r, turkey: yearly(longTrCpi, r.month), america: yearly(longUsCpi, r.month), balance: (market.currentAccount as Series)[year] ?? null }))
+}

@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # TCMB kuru iş günleri 15.30'da açıklar; aylık kur, enflasyon ve Nasdaq da bu sırada yenilenir.
+  # TCMB kuru iş günleri 15.30'da açıklar; aylık kur, enflasyon, borsa ve altın da bu sırada yenilenir.
   schedule:
     - cron: '10 13 * * 1-5'
 permissions:
@@ -27,6 +27,8 @@ jobs:
       - run: node scripts/update-tcmb.mjs
         continue-on-error: true
       - run: node scripts/update-nasdaq.mjs
+        continue-on-error: true
+      - run: node scripts/update-market.mjs
         continue-on-error: true
       - run: npm run lint
       - run: npm run check

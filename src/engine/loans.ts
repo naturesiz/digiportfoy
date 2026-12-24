@@ -15,6 +15,8 @@ export interface LoanResult {
   usd: LoanCost | null
   /** Aynı hesap, ABD enflasyonu düşülmüş; kredinin çekildiği ayın doları. */
   realUsd: LoanCost | null
+  /** Aynı hesap gram altınla: alınan parayla o ay altın alınsaydı, taksitler altın satılarak ödenseydi. */
+  gold: LoanCost | null
   /** TL olarak, TÜFE'yle bugüne taşınmış; bugünün lirası. */
   realTl: LoanCost | null
 }
@@ -25,7 +27,7 @@ export function instalmentAt(loan: Loan, month: string) {
   return n >= 1 && n <= loan.months && (!loan.closed || month <= loan.closed) ? payment(loan.principal, loan.monthlyRate, loan.months) : 0
 }
 
-export interface LoanMarket { rates: Readonly<Record<string, MonthRate>>; usdTry: number | null; usCpi: CpiLookup; trCpi: CpiLookup }
+export interface LoanMarket { rates: Readonly<Record<string, MonthRate>>; usdTry: number | null; usCpi: CpiLookup; trCpi: CpiLookup; /** Bir gram altın, dolar; son aydan sonrası için son bilinen fiyat. */ goldUsd?: (month: string) => number | null }
 
 export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket): LoanResult {
   const amount = payment(loan.principal, loan.monthlyRate, loan.months)
@@ -59,11 +61,24 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
   const us = cpiOf(market.usCpi), tr = cpiOf(market.trCpi), today = tr(currentMonth), start = us(loan.month)
   const real = (month: string) => { const r = rate(month), c = us(month); return r && c && start ? start / c / r : null }
   const lira = (month: string) => { const c = tr(month); return c && today ? today / c : null }
+  const grams = (month: string, own: number | null) => { const price = market.goldUsd?.(month); return price && own ? 1 / price / own : null }
   return {
     payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount + payoff, payoff, closed,
     paidInterest: paid.reduce((s, r) => s + r.interest, 0), balance: left, endMonth: closed ?? shiftMonth(loan.month, loan.months), usdTry,
     usd: cost(usdTry && 1 / usdTry, m => { const r = rate(m); return r && 1 / r }, market.usdTry && 1 / market.usdTry),
     realUsd: cost(usdTry && 1 / usdTry, real, market.usdTry && us(currentMonth) && start ? start / us(currentMonth)! / market.usdTry : null),
+    gold: cost(grams(loan.month, usdTry), m => grams(m, rate(m)), grams(currentMonth, market.usdTry)),
     realTl: cost(lira(loan.month), lira, 1),
   }
+}
+
+export interface LoanValue { /** Taksitlerin, kredinin çekildiği günkü değeri, TL. */ value: number; /** Alınan − değeri; artı ise kredi kazandırır. */ gain: number; /** Kredinin yıllık bileşik faizi: enflasyon bunun üstündeyse kredi kazandırır. */ yearly: number }
+/** Net bugünkü değer: her taksit, para yılda `rate` kadar değer kaybettiği için o kadar küçültülür. */
+export function presentValue(loan: Loan, rate: number): LoanValue {
+  const amount = payment(loan.principal, loan.monthlyRate, loan.months), end = loan.closed ? Math.max(0, Math.min(loan.months, monthsBetween(loan.month, loan.closed))) : loan.months
+  const shrink = (n: number) => (1 + rate) ** (-n / 12)
+  let value = 0, balance = loan.principal
+  for (let n = 1; n <= end; n++) { value += amount * shrink(n); balance -= amount - balance * loan.monthlyRate }
+  if (end < loan.months) value += balance * shrink(end)
+  return { value, gain: loan.principal - value, yearly: (1 + loan.monthlyRate) ** 12 - 1 }
 }

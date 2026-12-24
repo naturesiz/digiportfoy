@@ -177,12 +177,35 @@ test('nakit akışı ve geçmiş: dönem değişir, dayanıklılık denenir', as
   await expect(page.locator('.chart-tip')).toContainText('Skor')
 })
 
+test('altın ve kur: her ay altın denenir, krediler yan yana durur', async ({ page }) => {
+  await demo(page)
+  await page.goto('/#/analiz/altin')
+  await page.getByLabel('İlk ay').fill('2020-01')
+  await page.getByLabel('Son ay').fill('2020-12')
+  await page.getByLabel('Her ay, $').fill('100')
+  await expect(page.getByText('Yatırılan 1.200 $')).toBeVisible()
+  await page.getByLabel('İlk ay').fill('2021-01')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByLabel('Başlangıç yılı').selectOption('2015-01')
+  await expect(page.getByText(/Ocak 2015 ayındaki kur/)).toBeVisible()
+
+  await page.goto('/#/analiz/kredi')
+  await expect(page.getByRole('heading', { name: 'Krediler yan yana' })).toBeVisible()
+  await expect(page.getByText('Altın olarak').first()).toBeVisible()
+  await page.getByLabel(/Para yılda ne kadar/).fill('0')
+  await expect(page.getByText('Taksitlerin değeri')).toBeVisible()
+
+  await page.goto('/#/analiz')
+  await page.getByRole('group', { name: 'Karşılaştırılanlar' }).getByRole('button', { name: 'S&P 500' }).click()
+  await expect(page.locator('.legend').getByText('S&P 500')).toBeVisible()
+})
+
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
   await demo(page)
   await expect(page.locator('.hero')).toHaveText(/ \$$/)
   await page.getByRole('button', { name: 'TL', exact: true }).click()
   await expect(page.locator('.hero')).toHaveText(/ ₺$/)
-  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/nakit', 'analiz/gecmis', 'analiz/butce', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
+  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/nakit', 'analiz/gecmis', 'analiz/butce', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/altin', 'analiz/harcama']
   for (const [button, other] of [['TL', /\d \$/], ['Dolar', /\d ₺/]] as const) {
     await page.goto('/#/')
     await page.getByRole('button', { name: button, exact: true }).click()

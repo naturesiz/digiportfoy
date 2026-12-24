@@ -16,15 +16,13 @@ export function yearPeriods(results: MonthResult[]): YearPeriods[] {
   })
 }
 
-export interface Versus { month: string; own: number; market: number | null; prices: number | null }
-/** 100'den başlayan üç endeks: portföyün katkısız getirisi, piyasa ve fiyat artışı. Verisi biten seri orada durur. */
-export function versusMarket(results: MonthResult[], market: (month: string) => number | null, inflation: (month: string) => number | null): Versus[] {
-  let own = 100, index: number | null = 100, prices: number | null = 100
+export interface Versus { month: string; own: number; others: Array<number | null> }
+/** 100'den başlayan endeksler: portföyün katkısız getirisi ve yanındaki ölçüler. Verisi biten seri orada durur. */
+export function versusMarket(results: MonthResult[], changes: Array<(month: string) => number | null>): Versus[] {
+  let own = 100, others: Array<number | null> = changes.map(() => 100)
   return results.map(r => {
-    const m = market(r.month), p = inflation(r.month)
     own *= 1 + (r.rate ?? 0)
-    index = index === null || m === null ? null : index * (1 + m)
-    prices = prices === null || p === null ? null : prices * (1 + p)
-    return { month: r.month, own, market: index, prices }
+    others = others.map((v, i) => { const c = changes[i]!(r.month); return v === null || c === null ? null : v * (1 + c) })
+    return { month: r.month, own, others }
   })
 }
