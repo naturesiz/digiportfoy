@@ -1,0 +1,155 @@
+/* =========================================================================
+   Portföy tasarım değerleri (Lexora ile aynı aile) — the single source of truth for visual decisions.
+   Components must use these variables; never hard-code colours or sizes.
+   Bileşenler yalnız bu değişkenleri kullanır.
+   ========================================================================= */
+:root {
+  --touch: 44px;
+  /* Typography */
+  --font-ui: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --font-scale: 1;
+  --text-2xs: calc(11px * var(--font-scale));
+  --text-xs: calc(12px * var(--font-scale));
+  --text-sm: calc(13.5px * var(--font-scale));
+  --text-md: calc(15px * var(--font-scale));
+  --text-lg: calc(17px * var(--font-scale));
+  --text-xl: calc(20px * var(--font-scale));
+  --text-2xl: calc(26px * var(--font-scale));
+  --text-3xl: calc(34px * var(--font-scale));
+  --text-4xl: calc(46px * var(--font-scale));
+  --text-5xl: calc(60px * var(--font-scale));
+
+  --weight-regular: 420;
+  --weight-medium: 520;
+  --weight-semibold: 600;
+  --weight-bold: 680;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --tracking-tight: -0.022em;
+  --tracking-display: -0.03em;
+  --tracking-caps: 0.08em;
+
+  /* Spacing — 4pt grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Radius */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 340ms;
+
+  /* Layout */
+  --sidebar-width: 248px;
+  --content-max: 1080px;
+  --reading-max: 680px;
+  --tabbar-height: 58px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* ---------- Colour: light (default) ---------- */
+  color-scheme: light;
+  --c-bg: #f7f6f3;
+  --c-bg-elevated: #fbfaf8;
+  --c-surface: #ffffff;
+  --c-surface-2: #f2f0ec;
+  --c-surface-3: #e9e6e0;
+  --c-border: #e6e3dd;
+  --c-border-strong: #d4d0c8;
+  --c-text: #17171b;
+  --c-text-2: #55545b;
+  --c-text-3: #626168;
+  --c-text-inverse: #f7f6f3;
+
+  --c-ink: #17171b;          /* primary action */
+  --c-ink-hover: #2a2a30;
+  --c-accent: #3b6fd8;       /* brand — used sparingly */
+  --c-accent-soft: #e5ecfb;
+  --c-focus: #3b6fd8;
+
+  --c-success: #2f8f5b;
+  --c-success-soft: #e3f2e9;
+  --c-warning: #b7791f;
+  --c-warning-soft: #f8eedb;
+  --c-danger: #c8402f;
+  --c-danger-soft: #f8e3df;
+  --c-info: #3b6fd8;
+  --c-info-soft: #e5ecfb;
+
+
+
+  /* Elevation — restrained */
+  --shadow-xs: 0 1px 0 rgba(23, 23, 27, 0.04);
+  --shadow-sm: 0 1px 2px rgba(23, 23, 27, 0.06), 0 0 0 1px rgba(23, 23, 27, 0.03);
+  --shadow-md: 0 6px 24px -8px rgba(23, 23, 27, 0.14), 0 1px 2px rgba(23, 23, 27, 0.05);
+  --shadow-lg: 0 24px 60px -20px rgba(23, 23, 27, 0.25), 0 2px 6px rgba(23, 23, 27, 0.05);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-bg: #111113;
+  --c-bg-elevated: #151517;
+  --c-surface: #1a1a1d;
+  --c-surface-2: #212125;
+  --c-surface-3: #2a2a2f;
+  --c-border: #2a2a2f;
+  --c-border-strong: #3a3a40;
+  --c-text: #f2f1ee;
+  --c-text-2: #a9a8ae;
+  --c-text-3: #a5a4ac;
+  --c-text-inverse: #17171b;
+
+  --c-ink: #f2f1ee;
+  --c-ink-hover: #ffffff;
+  --c-accent: #7aa2ff;
+  --c-accent-soft: #1b2338;
+  --c-focus: #7aa2ff;
+
+  --c-success: #4fb37c;
+  --c-success-soft: #18291f;
+  --c-warning: #d9a03f;
+  --c-warning-soft: #2e2617;
+  --c-danger: #ec6a57;
+  --c-danger-soft: #331c19;
+  --c-info: #7aa2ff;
+  --c-info-soft: #1b2338;
+
+
+
+  --shadow-xs: none;
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-md: 0 8px 28px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-lg: 0 28px 70px -20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}
+:root[data-motion='reduced'] { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }

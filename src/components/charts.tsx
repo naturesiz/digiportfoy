@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+
+export interface Point { label: string; value: number; tip: ReactNode }
+
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(600)
+  useEffect(() => {
+    const o = new ResizeObserver(([e]) => { if (e) setWidth(Math.max(200, e.contentRect.width)) })
+    o.observe(ref.current!)
+    return () => o.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+function ticks(min: number, max: number, count = 4) {
+  const span = max - min || 1
+  const raw = span / count, power = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => s >= raw)!
+  const list: number[] = []
+  for (let v = Math.floor(min / step) * step; v < max + step * 0.999; v += step) list.push(Math.abs(v) < step / 1e6 ? 0 : v)
+  return list
+}
+
+/** Tek serili zaman grafiği: çizgi ya da sıfırdan iki yana sütun. Dokunma, fare ve ok tuşlarıyla okunur. */
+export function TimeChart({ points, kind, label, format, height = 220 }: { points: Point[]; kind: 'line' | 'bars'; label: string; format: (v: number) => string; height?: number }) {
+  const [ref, width] = useWidth()
+  const [active, setActive] = useState<number | null>(null)
+  if (!points.length) return null
+  const values = points.map(p => p.value)
+  const low = Math.min(...values), high = Math.max(...values)
+  const pad = kind === 'line' ? (high - low || Math.abs(high) || 1) * 0.08 : 0
+  const scale = ticks(kind === 'bars' ? Math.min(0, low) : low - pad, kind === 'bars' ? Math.max(0, high) : high + pad)
+  const min = scale[0]!, max = scale.at(-1)!
+  const left = 52, bottom = 22, top = 8, right = 8
+  const slot = (width - left - right) / points.length
+  const x = (i: number) => left + slot * (i + 0.5)
+  const y = (v: number) => top + (max - v) / (max - min || 1) * (height - top - bottom)
+  const every = Math.ceil(56 / slot)
+  const pick = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    setActive(Math.min(points.length - 1, Math.max(0, Math.floor((e.clientX - box.left - left) / slot))))
+  }
+  const keys = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+    if (!step) return
+    e.preventDefault()
+    setActive(i => Math.min(points.length - 1, Math.max(0, (i ?? points.length - (step < 0 ? 0 : 1)) + step)))
+  }
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.value)}`).join('')
+  const bar = Math.min(24, Math.max(2, slot - 2))
+  const point = active === null ? undefined : points[active]
+  return (
+    <div ref={ref} className="chart" role="group" aria-label={label} tabIndex={0} onKeyDown={keys} onPointerMove={pick} onPointerDown={pick}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null) }} onBlur={() => setActive(null)}>
+      <svg width={width} height={height} aria-hidden>
+        {scale.map(v => <g key={v}>
+          <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} stroke={v === 0 ? 'var(--c-border-strong)' : 'var(--c-border)'} />
+          <text x={left - 8} y={y(v) + 4} textAnchor="end">{format(v)}</text>
+        </g>)}
+        {points.map((p, i) => (points.length - 1 - i) % every === 0 && <text key={p.label} x={x(i)} y={height - 4} textAnchor="middle">{p.label}</text>)}
+        {kind === 'line' ? <>
+          <path d={`${path}L${x(points.length - 1)} ${y(min)}L${x(0)} ${y(min)}Z`} fill="var(--c-info)" opacity={0.1} />
+          {point && <line x1={x(active!)} x2={x(active!)} y1={top} y2={height - bottom} stroke="var(--c-border-strong)" />}
+          <path d={path} fill="none" stroke="var(--c-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={x(active ?? points.length - 1)} cy={y((point ?? points.at(-1)!).value)} r={4.5} fill="var(--c-info)" stroke="var(--c-surface)" strokeWidth={2} />
+        </> : points.map((p, i) => {
+          const h = Math.abs(y(p.value) - y(0)), r = Math.min(4, h, bar / 2), x0 = x(i) - bar / 2, s = p.value >= 0 ? -1 : 1
+          return <path key={p.label} opacity={active === null || active === i ? 1 : 0.45} fill={p.value >= 0 ? 'var(--c-success)' : 'var(--c-danger)'}
+            d={`M${x0} ${y(0)}v${s * (h - r)}q0 ${s * r} ${r} ${s * r}h${bar - 2 * r}q${r} 0 ${r} ${-s * r}v${-s * (h - r)}z`} />
+        })}
+      </svg>
+      {point && <div className="chart-tip" aria-live="polite" style={x(active!) > width / 2 ? { right: width - x(active!) + 12 } : { left: x(active!) + 12 }}>{point.tip}</div>}
+    </div>
+  )
+}
+
+export function ShareBars({ items }: { items: Array<{ label: string; share: number; text: string }> }) {
+  const max = Math.max(...items.map(i => i.share), 0.0001)
+  return <div>{items.map(i => (
+    <div className="bar-row" key={i.label}><span>{i.label}</span><span><i style={{ width: `${i.share / max * 100}%` }} /></span><span className="num">{i.text}</span></div>
+  ))}</div>
+}

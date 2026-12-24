@@ -1,0 +1,75 @@
+import { db } from './db'
+import type { ImportPlan } from '../engine/importer'
+import { accountSchema, assetSchema, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from '../engine/types'
+
+const all = () => [db.accounts, db.assets, db.transactions, db.months, db.meta]
+const changed = () => db.meta.put({ key: 'changedAt', value: Date.now() })
+
+export async function readAll() {
+  return db.transaction('r', all(), async () => ({
+    accounts: await db.accounts.toArray(), assets: await db.assets.toArray(),
+    transactions: await db.transactions.toArray(), months: await db.months.toArray(),
+  }))
+}
+export type Data = Awaited<ReturnType<typeof readAll>>
+
+export const saveAccount = (a: Account) => db.transaction('rw', all(), async () => {
+  accountSchema.parse(a)
+  const same = await db.accounts.filter(x => x.id !== a.id && x.name.toLocaleLowerCase('tr-TR') === a.name.toLocaleLowerCase('tr-TR')).count()
+  if (same) throw new Error('Bu adda bir hesap var.')
+  await db.accounts.put(a); await changed()
+})
+export const saveAsset = (a: Asset) => db.transaction('rw', all(), async () => { await db.assets.put(assetSchema.parse(a)); await changed() })
+export const saveMonth = (m: Month, assets: Asset[] = []) => db.transaction('rw', all(), async () => {
+  await db.months.put(monthSchema.parse(m))
+  await db.assets.bulkPut(assets.map(a => assetSchema.parse(a)))
+  await db.meta.delete('draft:' + m.month); await changed()
+})
+export const savePrices = (assets: Asset[], usdTry: number | null) => db.transaction('rw', all(), async () => {
+  await db.assets.bulkPut(assets.map(a => assetSchema.parse(a)))
+  if (usdTry !== null) await db.meta.put({ key: 'usdTry', value: usdTry })
+  await changed()
+})
+export const deleteMonth = (month: string) => db.transaction('rw', all(), async () => { await db.months.delete(month); await changed() })
+export const deleteTransaction = (id: string) => db.transaction('rw', all(), async () => { await db.transactions.delete(id); await changed() })
+
+/** Yeni varlık ya da hesap, işlemle birlikte yazılır; biri başarısızsa hiçbiri kalmaz. */
+export const saveTransaction = (t: Transaction, asset?: Asset, account?: Account) => db.transaction('rw', all(), async () => {
+  if (account) await db.accounts.put(accountSchema.parse(account))
+  if (asset) await db.assets.put(assetSchema.parse(asset))
+  await db.transactions.put(transactionSchema.parse(t)); await changed()
+})
+
+export async function deleteAccount(id: string) {
+  await db.transaction('rw', all(), async () => {
+    const used = await db.transactions.filter(t => t.accountId === id || t.toAccountId === id).count()
+      + await db.months.filter(m => m.rows.some(r => r.accountId === id)).count()
+    if (used) throw new Error('Bu hesap işlemlerde ya da ay kapanışlarında kullanılıyor.')
+    await db.accounts.delete(id); await changed()
+  })
+}
+
+export async function applyImport(plan: ImportPlan) {
+  if (plan.errors.length) throw new Error('Hatalı dosya alınamaz.')
+  await db.transaction('rw', all(), async () => {
+    await db.accounts.bulkPut(plan.accounts.map(x => accountSchema.parse(x)))
+    await db.assets.bulkPut(plan.assets.map(x => assetSchema.parse(x)))
+    await db.transactions.bulkPut(plan.transactions.map(x => transactionSchema.parse(x)))
+    await db.months.bulkPut(plan.months.map(x => monthSchema.parse(x)))
+    await changed()
+  })
+}
+
+/** Her şeyi verilen verilerle değiştirir. Hata olursa eski veriler yerinde kalır. */
+export async function replaceAll(data: Data, meta: Record<string, unknown> = {}) {
+  await db.transaction('rw', all(), async () => {
+    const theme = await db.meta.get('theme')
+    for (const table of all()) await table.clear()
+    await db.accounts.bulkAdd(data.accounts); await db.assets.bulkAdd(data.assets)
+    await db.transactions.bulkAdd(data.transactions); await db.months.bulkAdd(data.months)
+    if (theme) await db.meta.put(theme)
+    for (const [key, value] of Object.entries(meta)) await db.meta.put({ key, value })
+  })
+}
+export const clearAll = () => replaceAll({ accounts: [], assets: [], transactions: [], months: [] })
+export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })

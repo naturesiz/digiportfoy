@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ana menü' }).filter({ visible: true }).getByRole('link', { name }).click()
+const demo = async (page: Page) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Örnek veriyle gez' }).click()
+  await expect(page.getByText('Toplam portföy')).toBeVisible()
+}
+
+test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  await demo(page)
+  for (const name of ['Bugün', 'Varlıklar', 'İşlemler', 'Ay Kapanışı', 'Analiz']) {
+    await nav(page, name)
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
+  }
+  await nav(page, 'Ay Kapanışı')
+  await page.locator('.cell-link').first().click()
+  await expect(page.getByText('Önceki aya göre', { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('Editor.png'), fullPage: true })
+  await page.goto('/#/ayarlar')
+  await expect(page.getByRole('heading', { level: 1, name: 'Ayarlar' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('Ayarlar.png'), fullPage: true })
+  expect(errors).toEqual([])
+})
+
+test('alış yazılır, ay kapatılır, kâr hem dolar hem TL çıkar', async ({ page }) => {
+  await page.goto('/#/islemler')
+  await page.getByRole('button', { name: 'Yeni işlem' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByLabel('Tarih').fill('2026-10-05')
+  await d.getByLabel('Kod').fill('ALTIN')
+  await d.getByLabel('Yeni hesabın adı').fill('Kasa')
+  await d.getByLabel('Adet').fill('10')
+  await d.getByLabel('Birim fiyat').fill('100')
+  await d.getByLabel('O günkü USD/TL kuru').fill('40')
+  await expect(d.getByText('1.000,00 $')).toBeVisible()
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(d).toBeHidden()
+
+  await page.goto('/#/kapanis/2026-10')
+  await page.getByLabel('Kasa açılış').fill('0')
+  await page.getByLabel('Kasa katkı').fill('1.000')
+  await page.getByLabel('Kasa ay sonu değeri').fill('1.050,5')
+  await page.getByLabel('Ay sonu USD/TL kuru').fill('42')
+  await page.getByLabel('ALTIN ay sonu fiyatı').fill('105')
+  const row = page.getByRole('row').filter({ hasText: 'ALTIN' })
+  await expect(row.getByText('+50 $').first()).toBeVisible()
+  await page.getByRole('button', { name: 'TL' }).click()
+  // 1050 × 42 − 1000 × 40
+  await expect(row.getByText('+4.100 ₺').first()).toBeVisible()
+  // Yarım kalan kapanış, uygulama yeniden açılınca yerindedir.
+  await page.waitForTimeout(500)
+  await page.reload()
+  await expect(page.getByLabel('Kasa ay sonu değeri')).toHaveValue('1.050,5')
+  await page.getByRole('button', { name: 'Ayı kapat' }).click()
+  await expect(page.getByRole('link', { name: 'Ekim 2026' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Ekim 2026' })).toContainText('+51 $')
+})
+
+test('şifreli yedek alınır, silinen kayıtlar geri gelir', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: undefined }))
+  await demo(page)
+  await page.goto('/#/ayarlar')
+  await page.getByRole('button', { name: 'Yedek al' }).click()
+  await page.getByLabel('Parola', { exact: true }).fill('deneme-parolasi')
+  await page.getByLabel('Parola, yeniden').fill('deneme-parolasi')
+  await page.getByRole('button', { name: 'Yedeği hazırla' }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Yedeği kaydet' }).click()])
+  const path = await download.path()
+  await page.getByRole('button', { name: 'Sil', exact: true }).last().click()
+  await page.getByRole('button', { name: 'Hepsini sil' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.getByRole('button', { name: 'Dosya seç' }).click()
+  await page.getByLabel('Yedek dosyası').setInputFiles(path)
+  await page.getByLabel('Parola').fill('deneme-parolasi')
+  await page.getByRole('button', { name: 'Yedeği aç' }).click()
+  await expect(page.getByText('18 ay, 9 işlem')).toBeVisible()
+  await page.getByRole('button', { name: 'Geri yükle' }).click()
+  await nav(page, 'Bugün')
+  await expect(page.getByText('Toplam portföy')).toBeVisible()
+})
+
+test('internetsiz açılır', async ({ page, context }) => {
+  await demo(page)
+  await expect(page.getByText('internetsiz de açılır')).toBeVisible({ timeout: 15000 })
+  await context.setOffline(true)
+  await page.goto('/#/analiz')
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Analiz' })).toBeVisible()
+})

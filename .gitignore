@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+coverage
+*.local
+.DS_Store
+.vite
+
+test-results/
+playwright-report/
+dist-onizleme
+*.csv
+*.numbers
+*.xlsx
+*.portfoy
