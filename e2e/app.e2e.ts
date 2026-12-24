@@ -227,6 +227,7 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
   await expect(page.getByText('Gideri karşılamak için 50 saat yeter')).toBeVisible()
   await expect(page.getByText('+30.000 ₺')).toBeVisible()
   await page.getByRole('button', { name: 'Denemeyi sakla' }).click()
+  await expect(page.getByText('Deneme saklandı')).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('Çalışacağın saat')).toHaveValue('80')
 
