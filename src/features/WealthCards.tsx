@@ -85,7 +85,7 @@ export function OwnScenarioCard({ plan, r }: { plan: RetirementPlan; r: Retireme
 export function InflationAveragesCard({ from }: { from: string }) {
   let last = from
   for (let i = 0; i < 6 && !longUsCpi(last); i++) last = shiftMonth(last, -1)
-  const end = longUsCpi(last), rows = [5, 10, 20, 30].flatMap(years => { const start = longUsCpi(shiftMonth(last, -12 * years)); return start && end ? [{ years, rate: (end / start) ** (1 / years) - 1 }] : [] })
+  const end = longUsCpi(last), rows = [5, 10, 20, 30, 50, 100].flatMap(years => { const start = longUsCpi(shiftMonth(last, -12 * years)); return start && end ? [{ years, rate: (end / start) ** (1 / years) - 1 }] : [] })
   if (!rows.length) return null
   return <Card title="Dolar enflasyonu uzun vadede"><div className="table-wrap"><table className="table"><tbody>{rows.map(r => <tr key={r.years}><td><strong>Son {r.years} yıl</strong><small>Bugünkü 100 doların {r.years} yıl önceki karşılığı {plain(100 / (1 + r.rate) ** r.years, 0)} dolar</small></td><td className="n">Yılda %{plain(r.rate * 100, 1)}</td></tr>)}</tbody></table></div>
     <p className="field-hint">ABD tüketici fiyatları, {monthName(last)} sonuna kadar.</p></Card>

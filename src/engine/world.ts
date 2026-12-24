@@ -9,6 +9,8 @@ const gold = market.gold as Series, sp500 = market.sp500 as Series, eurUsd = mar
 /** Bir ons kaç gram. */
 export const OUNCE = 31.1034768
 export const FIRST_MONTH = '1993-01'
+/** Bitcoin'in son gün sonu fiyatı, dolar. */
+export const bitcoin: { date: string; usd: number } = market.bitcoin
 export const lastGoldMonth = Object.keys(gold).at(-1)!
 
 /** Bir ons altının ay ortalaması, dolar. */

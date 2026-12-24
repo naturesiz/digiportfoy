@@ -9,7 +9,7 @@ import { lastChange, withPrevious } from './prices'
 import { growthTo, retirement, segments, wealthMonths, wealthPath } from './retirement'
 import { currencyDays, gauges, type RiskModel } from './risk'
 import type { Account, Asset, Month } from './types'
-import { depositBreakEven, FIRST_MONTH, goldOunce, homeGrowth, linearFit, longTrCpi, longUsCpi, longUsdTry, monthRange } from './world'
+import { bitcoin, depositBreakEven, FIRST_MONTH, goldOunce, homeGrowth, linearFit, longTrCpi, longUsCpi, longUsdTry, monthRange } from './world'
 
 const month = (m: string, rows: Array<[string, number, number]>, salary: number | null = null, expenses: number | null = null, open: number | null = null): Month => ({
   month: m, usdTry: null, prices: [], salary, expenses, statedReturn: null, note: '', updatedAt: 1,
@@ -97,6 +97,8 @@ test('hedefte yıllara ayrı getiri; ilk satır yılın kalan ayları', () => {
 
 test('1993’ten beri seriler kesintisizdir; ev fiyatı, doğru ve başa baş kur', () => {
   for (const series of [goldOunce, longUsdTry, longTrCpi, longUsCpi]) expect(monthRange(FIRST_MONTH, '2026-06').map(series).every(v => v !== null && v > 0)).toBe(true)
+  expect(longUsCpi('1926-06')).toBeCloseTo(17.7, 1)
+  expect(bitcoin.usd > 0 && bitcoin.date >= '2026-12-01').toBe(true)
   const homes = homeGrowth(10)!
   expect((1 + homes.nominal) / (1 + homes.real) - 1).toBeGreaterThan(0.1)
   expect(homes.america).not.toBeNull()

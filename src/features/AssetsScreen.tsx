@@ -10,6 +10,7 @@ import { rateOn } from '../engine/market'
 import { lastChange, type PriceChange } from '../engine/prices'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { accountValues, computePositions, totals, type Position } from '../engine/positions'
+import { bitcoin } from '../engine/world'
 import { LedgerRow } from './LedgerRow'
 
 const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10)
@@ -119,6 +120,7 @@ function PriceDialog({ positions, onClose }: { positions: Position[]; onClose: (
   const { error, busy, run } = useAction()
   /** Son fiyatın üç katından uzak fiyat çoğunlukla yanlış para birimi ya da kaymış ondalıktır. */
   const odd = positions.filter(({ asset: a }) => { const n = parseInput(values[a.id]!.price); return n !== null && n > 0 && !!a.price && (n / a.price > 3 || a.price / n > 3) })
+  const coins = positions.filter(({ asset: a }) => a.currency === 'USD' && /^(BTC|BITCOIN)([-/ ]?USD)?$/i.test(a.ticker))
   const save = () => run(async () => {
     const lira = rate.trim() ? parseInput(rate) : null
     if (rate.trim() && !(lira && lira > 0)) throw new Error('USD/TL kuru okunamadı.')
@@ -143,6 +145,7 @@ function PriceDialog({ positions, onClose }: { positions: Position[]; onClose: (
       <div style={{ width: 150 }}><NumberInput aria-label={`${a.ticker} fiyatı`} value={values[a.id]!.price} onChange={price => setValues(v => ({ ...v, [a.id]: { ...v[a.id]!, price } }))} /></div>
       <span className="subtle" style={{ width: 34 }}>{a.currency}</span>
     </div>)}
+    {coins.map(({ asset: a }) => <p className="field-hint" key={a.id}>{a.ticker}: {dateName(bitcoin.date)} kapanışı {plain(bitcoin.usd, 0)} dolar. <button type="button" className="btn btn-sm btn-ghost" onClick={() => setValues(v => ({ ...v, [a.id]: { ...v[a.id]!, price: plain(bitcoin.usd) } }))}>Bunu yaz</button></p>)}
     {odd.length > 0 && <Notice>{odd.map(p => p.asset.ticker).join(', ')}: yeni fiyat öncekinden çok farklı. Para birimini ve virgülü kontrol et.</Notice>}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button><button className="btn btn-primary" disabled={busy} onClick={save}>Kaydet</button></div>

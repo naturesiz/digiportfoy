@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { createBackup, openBackup } from './backup'
 import { demoData } from './demo'
 import { db } from './db'
-import { clearAll, deleteAccount, readAll, replaceAll, saveMonth } from './repo'
+import { clearAll, deleteAccount, readAll, replaceAll, saveMonth, savePrices } from './repo'
 import { assetSchema, monthSchema, transactionSchema } from '../engine/types'
 import { computePositions } from '../engine/positions'
 
@@ -39,4 +39,12 @@ it('kullanılan hesabı silmez, geçersiz ayı yazmaz; temizlik her şeyi siler'
   await expect(saveMonth({ ...demo.months[0]!, month: 'x' })).rejects.toThrow()
   await clearAll()
   expect(await db.months.count() + await db.transactions.count() + await db.accounts.count()).toBe(0)
+})
+it('yeni fiyat yazılınca eskisi önceki fiyat olarak kalır, öteki alanlar değişmez', async () => {
+  await replaceAll(demo)
+  const old = demo.assets.find(a => a.price !== null && a.priceDate)!, next = { ...old, price: old.price! * 2, priceDate: '2026-12-31', updatedAt: old.updatedAt + 1 }
+  await savePrices([next], null)
+  expect(await db.assets.get(old.id)).toEqual({ ...next, previous: { price: old.price, date: old.priceDate } })
+  expect(await db.assets.count()).toBe(demo.assets.length)
+  await clearAll()
 })
