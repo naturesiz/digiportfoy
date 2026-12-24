@@ -49,7 +49,7 @@ export default function BudgetScreen() {
       <div className="row"><button className="icon-btn" aria-label={span === 'month' ? 'Önceki ay' : 'Önceki yıl'} onClick={() => setMonth(shiftMonth(month, -step))}><ChevronLeft /></button>
         <strong style={{ minWidth: 112, textAlign: 'center' }}>{title}</strong><button className="icon-btn" aria-label={span === 'month' ? 'Sonraki ay' : 'Sonraki yıl'} onClick={() => setMonth(shiftMonth(month, step))}><ChevronRight /></button></div>
       <div className="segmented" role="group" aria-label="Dönem"><button aria-pressed={span === 'month'} onClick={() => setSpan('month')}>Ay</button><button aria-pressed={span === 'year'} onClick={() => setSpan('year')}>Yıl</button></div>
-      <button className="btn btn-sm btn-secondary" onClick={() => setOpen('plan')}>{monthName(month)} planı</button>
+      {span === 'month' && <button className="btn btn-sm btn-secondary" onClick={() => setOpen('plan')}>{monthName(month)} planı</button>}
       <button className="btn btn-sm btn-secondary" onClick={() => setOpen('items')}>Kalemler</button>
       <button className="btn btn-sm btn-ghost" disabled={demo} onClick={() => setOpen('import')}>Excel dosyası</button>
     </div>
@@ -79,7 +79,7 @@ export default function BudgetScreen() {
 
 function Line({ line: { item, plan, actual, remaining, share }, text, passed, source }: { line: BudgetLine; text: (v: number) => string; passed: number; source: 'card' | 'loan' | null }) {
   const over = remaining < -0.5, bad = over && item.kind === 'expense'
-  const rest = !plan ? 'Planda yok' : item.kind === 'expense' ? over ? `${text(-remaining)} aşıldı` : `${text(remaining)} kaldı` : over ? `${text(-remaining)} fazla` : remaining > 0.5 ? `${text(remaining)} eksik` : 'Tamam'
+  const rest = !plan ? 'Planda yok' : item.kind === 'expense' ? over ? `${text(-remaining)} aşıldı` : remaining > 0.5 ? `${text(remaining)} kaldı` : 'Tamam' : over ? `${text(-remaining)} fazla` : remaining > 0.5 ? `${text(remaining)} eksik` : 'Tamam'
   return <div className="budget-line">
     <span><strong>{item.name}</strong>{source && <span className="subtle small">{source === 'card' ? 'Kart ekstresinden' : 'Kredi sayfasından'}</span>}</span><span className="num amount">{text(actual)} <span className="subtle">/ {text(plan)}</span></span>
     <div className="budget-bar" aria-hidden><i className={bad ? 'over' : ''} style={{ width: `${Math.min(1, Math.max(0, share ?? (actual > 0 ? 1 : 0))) * 100}%` }} />{passed > 0 && passed < 1 && plan > 0 && <b style={{ left: `${passed * 100}%` }} />}</div>
