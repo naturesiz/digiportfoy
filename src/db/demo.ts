@@ -59,6 +59,7 @@ export function demoData(currentMonth: string): Data {
   })
   const plans: Plan[] = [
     { ...startRiskPlan(), updatedAt: now },
+    { id: 'goal', yearReturn: 0.08, monthlySaving: 1300, updatedAt: now },
     { id: 'retirement', birth: shiftMonth(last, -12 * 41), retireAt: shiftMonth(last, 12 * 17), endAge: 90, monthlySpend: 1400, returns: [0.02, 0.035, 0.05], pension: 300, pensionAge: 65, reserve: 0, contribution: null, updatedAt: now },
     { id: 'house', homeValue: 110000, downPayment: 45000, loan: 65000, loanMonths: 120, loanRate: 0.026, rentTl: 30000, rentGrowth: 0.25, fxGrowth: 0.18, homeGrowth: 0.02,
       portfolioReturn: 0.07, contribution: 1400, buffer: 30000, shock: 0.25, pressureLimit: 1200, burdenLimit: 0.4, updatedAt: now },

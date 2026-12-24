@@ -18,6 +18,13 @@ test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
   }
+  for (const name of ['Skor', 'Risk', 'Emeklilik', 'Ev', 'Kredi', 'Harcama']) {
+    await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+    await expect(page.locator('.empty')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
+  }
   await nav(page, 'Ay Kapanışı')
   await page.locator('.cell-link').first().click()
   await expect(page.getByText('Önceki aya göre', { exact: true })).toBeVisible()
@@ -91,9 +98,43 @@ test('getiri dönemleri ve iki skor görünür', async ({ page }) => {
   await nav(page, 'Analiz')
   const xirr = page.getByRole('row').filter({ hasText: 'Paranın yıllık getirisi' })
   await expect(xirr.getByRole('cell').nth(1)).toHaveText(/^[+−-]?[\d.,]+%$/)
+  await expect(page.getByText(/ABD enflasyonu/).last()).toBeVisible()
+  await page.getByRole('link', { name: 'Skor', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Mevcut skor' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Yeni skor (v6)' })).toBeVisible()
-  await expect(page.getByText(/ABD enflasyonu/).last()).toBeVisible()
+})
+
+test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
+  await demo(page)
+  await page.goto('/#/analiz/emeklilik')
+  await page.getByRole('button', { name: 'Planı değiştir' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByLabel('Emeklilikte aylık harcama').fill('beş bin')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(d.getByRole('alert')).toContainText('okunamadı')
+  await d.getByLabel('Emeklilikte aylık harcama').fill('2.500')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText(/ayda 2\.500 \$ için/)).toBeVisible()
+
+  await page.goto('/#/analiz/risk')
+  await page.getByRole('button', { name: 'Varsayımlar' }).click()
+  await d.getByLabel('Emtia ile ETF').fill('5')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(d.getByRole('alert')).toBeVisible()
+  await d.getByLabel('Emtia ile ETF').fill('0,2')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(d).toBeHidden()
+
+  await page.goto('/#/analiz/kredi')
+  await page.getByRole('button', { name: 'Kredi ekle' }).click()
+  await d.getByLabel('Adı').fill('Uydurma kredi')
+  await d.getByLabel('Çekildiği ay').fill('2025-01')
+  await d.getByLabel('Tutar').fill('120.000')
+  await d.getByLabel('Aylık faiz').fill('0')
+  await d.getByLabel('Vade').fill('12')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByRole('heading', { name: 'Uydurma kredi' })).toBeVisible()
+  await expect(page.getByText('10.000 ₺').first()).toBeVisible()
 })
 
 test('internetsiz açılır', async ({ page, context }) => {
@@ -126,5 +167,6 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
     await expect(d).toBeHidden()
   }
   await nav(page, 'İşlemler')
-  await expect(page.getByText('UYD')).toHaveCount(1)
+  await expect(page.getByText('1 kayıt', { exact: true })).toBeVisible()
+  await expect(page.getByText('8 × 10')).toBeVisible()
 })

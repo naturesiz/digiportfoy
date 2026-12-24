@@ -16,6 +16,12 @@ const TransactionsScreen = lazy(() => import('../features/TransactionsScreen'))
 const MonthsScreen = lazy(() => import('../features/MonthsScreen'))
 const MonthEditor = lazy(() => import('../features/MonthEditor'))
 const AnalysisScreen = lazy(() => import('../features/AnalysisScreen'))
+const ScoreScreen = lazy(() => import('../features/ScoreScreen'))
+const RiskScreen = lazy(() => import('../features/RiskScreen'))
+const RetirementScreen = lazy(() => import('../features/RetirementScreen'))
+const HouseScreen = lazy(() => import('../features/HouseScreen'))
+const LoansScreen = lazy(() => import('../features/LoansScreen'))
+const ExpensesScreen = lazy(() => import('../features/ExpensesScreen'))
 const SettingsScreen = lazy(() => import('../features/SettingsScreen'))
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -107,6 +113,12 @@ export function App({ router: Router = HashRouter }: { router?: ComponentType<{ 
               <Route path="/kapanis" element={<MonthsScreen />} />
               <Route path="/kapanis/:month" element={<MonthEditor />} />
               <Route path="/analiz" element={<AnalysisScreen />} />
+              <Route path="/analiz/skor" element={<ScoreScreen />} />
+              <Route path="/analiz/risk" element={<RiskScreen />} />
+              <Route path="/analiz/emeklilik" element={<RetirementScreen />} />
+              <Route path="/analiz/ev" element={<HouseScreen />} />
+              <Route path="/analiz/kredi" element={<LoansScreen />} />
+              <Route path="/analiz/harcama" element={<ExpensesScreen />} />
               <Route path="/ayarlar" element={<SettingsScreen />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

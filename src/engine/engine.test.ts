@@ -155,8 +155,8 @@ describe('mülk ve sınıflar', () => {
   })
   it('sınıf kârını yalnız o yıl için toplar', () => {
     expect(classResults(results, accounts)).toEqual([
-      { assetClass: 'Emtia', close: 90, month: -10, year: -10, share: 0.6 }, { assetClass: 'ETF', close: 60, month: 10, year: 10, share: 0.4 },
-      { assetClass: 'Mülk', close: 550, month: 0, year: 0, share: null },
+      { assetClass: 'Emtia', close: 90, month: -10, year: -10, yearRate: expect.closeTo(-0.1), share: 0.6 }, { assetClass: 'ETF', close: 60, month: 10, year: 10, yearRate: expect.closeTo(0.2), share: 0.4 },
+      { assetClass: 'Mülk', close: 550, month: 0, year: 0, yearRate: 0, share: null },
     ])
   })
   it('TL payını değerle ağırlıklandırır, bilinmeyeni uydurmaz', () => {

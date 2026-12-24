@@ -21,7 +21,7 @@ const set = useUpdates.setState
 
 // Restrict reloads to idle screens. Another tab activating a worker must never discard a half-filled form.
 export function safeToReload(path: string) {
-  return ['/', '/varliklar', '/islemler', '/kapanis', '/analiz', '/ayarlar'].includes(path) && !document.querySelector('dialog[open]')
+  return (['/', '/varliklar', '/islemler', '/kapanis', '/ayarlar'].includes(path) || path.startsWith('/analiz')) && !document.querySelector('dialog[open]')
 }
 
 export function startUpdates(onReady: () => void) {

@@ -91,15 +91,25 @@ export function classResults(results: MonthResult[], accounts: Account[]) {
   const last = results.at(-1)
   if (!last) return []
   const classOf = new Map(accounts.map(a => [a.id, a.assetClass]))
-  const classes = new Map<string, { assetClass: string; close: number; month: number; year: number }>()
+  const classes = new Map<string, { assetClass: string; close: number; month: number; year: number; yearRate: number | null }>()
   for (const r of results) {
     if (r.month.slice(0, 4) !== last.month.slice(0, 4)) continue
+    const bases = new Map<string, { base: number; result: number }>()
     for (const row of r.rows) {
       const assetClass = classOf.get(row.accountId) ?? 'Diğer'
-      const c = classes.get(assetClass) ?? { assetClass, close: 0, month: 0, year: 0 }
+      const c = classes.get(assetClass) ?? { assetClass, close: 0, month: 0, year: 0, yearRate: 0 }
+      const b = bases.get(assetClass) ?? { base: 0, result: 0 }
+      b.base += row.opening + row.contribution - row.withdrawal + row.transfer
+      b.result += row.result
+      bases.set(assetClass, b)
       c.year += row.result
       if (r === last) { c.close += row.close; c.month += row.result }
       classes.set(assetClass, c)
+    }
+    for (const [name, b] of bases) {
+      const c = classes.get(name)!
+      if (b.base <= 0 && Math.abs(b.result) < 0.005) continue
+      c.yearRate = c.yearRate === null || b.base <= 0 ? null : (1 + c.yearRate) * (1 + b.result / b.base) - 1
     }
   }
   return [...classes.values()].filter(c => c.close || c.month || c.year)

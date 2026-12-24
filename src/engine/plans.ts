@@ -50,7 +50,10 @@ export const housePlanSchema = z.object({
   updatedAt: num,
 })
 
-export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema])
+/** Yıllık getiri hedefi ve her ay eklenmek istenen tutar, dolar. */
+export const goalPlanSchema = z.object({ id: z.literal('goal'), yearReturn: rate.min(0), monthlySaving: money, updatedAt: num })
+
+export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema, goalPlanSchema])
 
 export const loanSchema = z.object({
   id: z.string().min(1).max(200), name: z.string().min(1).max(200),
@@ -76,6 +79,7 @@ export const expenseMonthSchema = z.object({ month: monthKey, rows: z.array(expe
 export type RiskPlan = z.infer<typeof riskPlanSchema>
 export type RetirementPlan = z.infer<typeof retirementPlanSchema>
 export type HousePlan = z.infer<typeof housePlanSchema>
+export type GoalPlan = z.infer<typeof goalPlanSchema>
 export type Plan = z.infer<typeof planSchema>
 export type Loan = z.infer<typeof loanSchema>
 export type ExpenseRow = z.infer<typeof expenseRowSchema>

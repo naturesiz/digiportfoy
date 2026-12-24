@@ -53,28 +53,52 @@ export interface RiskModel {
   var95: number; cvar95: number
   /** 1 ise dağıtmanın faydası yok; büyüdükçe riskler birbirini götürüyor. */
   diversification: number | null
-  parts: Array<{ name: string; weight: number; contribution: number }>
+  /** Farklı sınıflar arasındaki ağırlıklı ortalama korelasyon; tek sınıfta null. */
+  correlation: number | null
+  /** Dolar kurundan gelen riskin toplam riskteki payı. */
+  currencyShare: number
+  parts: Array<{ name: string; weight: number; contribution: number; efficiency: number | null }>
 }
 
+/** Dolar kurunun yıllık oynaklığı ve sınıfların TL'ye bağlı payı. */
+export interface CurrencyRisk { risk: number; share: ReadonlyMap<string, number> }
+/** Kur yükselirken TL varlıkların kendi fiyatının da yükselme eğilimi; Numbers'taki Risk sayfasının varsayımı. */
+const CURRENCY_CORRELATION = -0.3
+
 /** Sınıf ağırlıklarından yıllık beklenen getiri ve risk. Varsayımı olmayan sınıf varsa adlarını döner. */
-export function riskModel(plan: RiskPlan, weights: ReadonlyMap<string, number>): RiskModel | { missing: string[] } | null {
+export function riskModel(plan: RiskPlan, weights: ReadonlyMap<string, number>, currency?: CurrencyRisk): RiskModel | { missing: string[] } | null {
   const total = [...weights.values()].reduce((s, v) => s + v, 0)
   if (!(total > 0) || !validCorrelation(plan.correlation)) return null
   const missing = [...weights.keys()].filter(n => !plan.classes.some(c => c.name === n))
   if (missing.length) return { missing }
   const w = plan.classes.map(c => (weights.get(c.name) ?? 0) / total)
   const sigma = plan.classes.map(c => c.risk)
-  const covW = sigma.map((si, i) => dot(sigma.map((sj, j) => si * sj * plan.correlation[i]![j]!), w))
+  // Kur ortak bir etkendir: TL'ye bağlı sınıfların hepsini aynı anda etkiler.
+  const fx = plan.classes.map(c => (currency?.share.get(c.name) ?? 0) * (currency?.risk ?? 0))
+  const own = sigma.map((si, i) => dot(sigma.map((sj, j) => si * sj * plan.correlation[i]![j]!), w))
+  const covW = own.map((v, i) => v + dot(sigma.map((sj, j) => fx[i]! * fx[j]! + CURRENCY_CORRELATION * ((fx[i]! && sigma[i]! * fx[j]!) + (fx[j]! && sj * fx[i]!))), w))
   const variance = Math.max(0, dot(w, covW)), risk = Math.sqrt(variance)
   const expected = dot(w, plan.classes.map(c => c.expected))
   const sharpe = risk > 0 ? (expected - plan.riskFree) / risk : null
+  const alone = plan.classes.map((c, i) => Math.sqrt(Math.max(0, c.risk ** 2 + fx[i]! ** 2 + 2 * CURRENCY_CORRELATION * c.risk * fx[i]!)))
+  const same = dot(w, w)
   return {
     expected, risk, sharpe, monthlyRisk: risk / Math.sqrt(12), monthlySharpe: sharpe === null ? null : sharpe / Math.sqrt(12),
     var95: Math.max(0, 1.645 * risk - expected), cvar95: Math.max(0, 2.063 * risk - expected),
-    diversification: risk > 0 ? dot(w, sigma) / risk : null,
-    parts: plan.classes.map((c, i) => ({ name: c.name, weight: w[i]!, contribution: variance > 0 ? w[i]! * covW[i]! / variance : 0 }))
-      .filter(p => p.weight > 0).sort((a, b) => b.contribution - a.contribution),
+    diversification: risk > 0 ? dot(w, alone) / risk : null,
+    correlation: same < 1 - 1e-9 ? (dot(w, plan.correlation.map(row => dot(row, w))) - same) / (1 - same) : null,
+    currencyShare: variance > 0 ? 1 - dot(w, own) / variance : 0,
+    parts: plan.classes.map((c, i) => ({
+      name: c.name, weight: w[i]!, contribution: variance > 0 ? w[i]! * covW[i]! / variance : 0,
+      efficiency: alone[i]! > 0 ? (c.expected - plan.riskFree) / alone[i]! : null,
+    })).filter(p => p.weight > 0).sort((a, b) => b.contribution - a.contribution),
   }
+}
+
+/** Bütün sınıf çiftleri aynı korelasyonda olsaydı toplam risk. */
+export function riskAtCorrelation(plan: RiskPlan, weights: ReadonlyMap<string, number>, level: number, currency?: CurrencyRisk) {
+  const model = riskModel({ ...plan, correlation: plan.classes.map((_, i) => plan.classes.map((_, j) => i === j ? 1 : level)) }, weights, currency)
+  return model && 'risk' in model ? model.risk : null
 }
 
 export interface MeasuredRisk {
@@ -83,6 +107,8 @@ export interface MeasuredRisk {
   volatility: number | null
   sortino: number | null; calmar: number | null
   beta: { value: number; months: number } | null
+  /** Piyasadan ayda ortalama ne kadar fazla kazanıldığı ve bunun kendi dalgalanmasına oranı (yıllık). */
+  versus: { monthly: number; ratio: number | null } | null
 }
 
 /** Ay kapanışlarından ölçülen risk. `market` ayın piyasa getirisidir. */
@@ -97,29 +123,14 @@ export function measuredRisk(results: MonthResult[], riskFree: number, market: (
   const pairs = results.flatMap(r => { const m = market(r.month); return m === null ? [] : [[r.rate!, m] as const] })
   const mx = mean(pairs.map(p => p[1])), my = mean(pairs.map(p => p[0]))
   const spread = pairs.reduce((s, p) => s + (p[1] - mx) ** 2, 0)
+  const gaps = pairs.map(p => p[0] - p[1]), gap = my - mx
+  const gapSpread = Math.sqrt(gaps.reduce((s, g) => s + (g - gap) ** 2, 0) / (gaps.length - 1))
   return {
     months: n,
     volatility: n > 2 ? Math.sqrt(rates.reduce((s, r) => s + (r - average) ** 2, 0) / (n - 1)) * Math.sqrt(12) : null,
     sortino: n >= 12 && downside > 0 ? (mean(year) - target) / downside * Math.sqrt(12) : null,
     calmar: n >= 12 && drop > 0 ? ((results.at(-1)!.index / results[0]!.index * (1 + rates[0]!)) ** (12 / n) - 1) / drop : null,
     beta: pairs.length >= 12 && spread > 0 ? { value: pairs.reduce((s, p) => s + (p[1] - mx) * (p[0] - my), 0) / spread, months: pairs.length } : null,
-  }
-}
-
-const SOURCE: Record<string, string> = {
-  'ETF USD MM': 'ETF', 'USA Stocks': 'ABD hissesi', 'BIST 100': 'BIST', 'Managed Fund': 'Fon', 'Money Market': 'Para piyasası',
-  'US Treasury Bond': 'Tahvil', Commodities: 'Emtia', Crypto: 'Kripto', Cash: 'Nakit',
-}
-/** Portfoy.html'in riskModel.json dosyası. Mülk alınmaz; dosyada olmayan sınıflar eldeki plandan kalmaz. */
-export function readRiskModel(text: string, now: number): RiskPlan {
-  let raw: { riskFreeRatePct?: unknown; assets?: Array<{ name: string; expectedReturn: number; risk: number }>; correlationMatrix?: number[][] }
-  try { raw = JSON.parse(text) } catch { throw new Error('Dosya okunamadı.') }
-  const { assets, correlationMatrix: matrix, riskFreeRatePct } = raw
-  if (!Array.isArray(assets) || !Array.isArray(matrix) || typeof riskFreeRatePct !== 'number') throw new Error('Bu bir riskModel.json dosyası değil.')
-  const kept = assets.flatMap((a, i) => SOURCE[a.name] ? [{ i, name: SOURCE[a.name]!, expected: a.expectedReturn / 100, risk: a.risk / 100 }] : [])
-  return {
-    id: 'risk', riskFree: riskFreeRatePct / 100, updatedAt: now,
-    classes: kept.map(({ name, expected, risk }) => ({ name, expected, risk })),
-    correlation: kept.map(a => kept.map(b => matrix[a.i]![b.i]!)),
+    versus: pairs.length >= 12 ? { monthly: gap, ratio: gapSpread > 0 ? gap / gapSpread * Math.sqrt(12) : null } : null,
   }
 }

@@ -23,3 +23,10 @@ export function chain(changes: Readonly<Record<string, number>>) {
   return index
 }
 export const trCpi = cpiLookup(chain(tcmb.tufe))
+
+/** USD/TL'nin ay sonlarından ölçülen yıllık oynaklığı. Sakin dönem kısa bakışta riski gizlediği için bütün seri kullanılır. */
+export const usdTryVolatility = (() => {
+  const ends = Object.keys(usdTryRates).sort().map(m => usdTryRates[m]!.end)
+  const changes = ends.slice(1).map((v, i) => Math.log(v / ends[i]!)), mean = changes.reduce((a, b) => a + b, 0) / changes.length
+  return Math.sqrt(changes.reduce((s, c) => s + (c - mean) ** 2, 0) / (changes.length - 1) * 12)
+})()

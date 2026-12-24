@@ -10,9 +10,8 @@ import { replaceAll } from '../db/repo'
 import { shiftMonth, yearly } from '../engine/months'
 import { usCpi } from '../engine/cpi'
 import { lastTwelve, performance } from '../engine/performance'
-import { percent, plain, signedUsd, usd } from '../engine/numbers'
+import { compact, percent, plain, signedUsd, usd } from '../engine/numbers'
 
-const thousands = (v: number) => Math.abs(v) >= 10000 ? plain(v / 1000, 1) + ' B' : plain(v, 0)
 
 export function TodayScreen() {
   const data = useData()
@@ -54,7 +53,7 @@ export function TodayScreen() {
         <Stat label="Zirveden uzaklık" hint="Katkılar hariç"><Rate value={last.drawdown > -0.0005 ? 0 : last.drawdown} /></Stat>
       </div>
       <Card title="Portföy değeri, dolar">
-        <TimeChart kind="line" label="Portföyün ay sonu değeri" format={thousands}
+        <TimeChart kind="line" label="Portföyün ay sonu değeri" format={compact}
           points={results.map(r => ({ label: shortMonth(r.month), value: r.close, tip: <><strong>{usd(r.close)}</strong>{monthName(r.month)}</> }))} />
       </Card>
     </>}

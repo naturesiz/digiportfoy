@@ -22,15 +22,23 @@ function ticks(min: number, max: number, count = 4) {
   return list
 }
 
-/** Tek serili zaman grafiği: çizgi ya da sıfırdan iki yana sütun. Dokunma, fare ve ok tuşlarıyla okunur. */
-export function TimeChart({ points, kind, label, format, height = 220, range }: { points: Point[]; range?: [number, number]; kind: 'line' | 'bars'; label: string; format: (v: number) => string; height?: number }) {
+export interface Line { name: string; values: Array<number | null> }
+interface ChartProps {
+  points: Point[]; kind: 'line' | 'bars'; label: string; format: (v: number) => string; height?: number; range?: [number, number]
+  /** Karşılaştırma çizgileri; renkle değil çizgi biçimiyle ayrılır. `name` ana çizginin adıdır. */
+  others?: Line[]; name?: string
+}
+const DASHES = ['6 4', '1.5 4']
+
+/** Zaman grafiği: çizgi ya da sıfırdan iki yana sütun. Dokunma, fare ve ok tuşlarıyla okunur. */
+export function TimeChart({ points, kind, label, format, height = 220, range, others = [], name }: ChartProps) {
   const [ref, width] = useWidth()
   const [active, setActive] = useState<number | null>(null)
   if (!points.length) return null
-  const values = points.map(p => p.value)
+  const values = [...points.map(p => p.value), ...others.flatMap(o => o.values.filter(v => v !== null))]
   const low = Math.min(...values), high = Math.max(...values)
   const pad = kind === 'line' ? (high - low || Math.abs(high) || 1) * 0.08 : 0
-  const scale = range ? ticks(...range) : ticks(kind === 'bars' ? Math.min(0, low) : low - pad, kind === 'bars' ? Math.max(0, high) : high + pad)
+  const scale = range ? ticks(...range) : ticks(kind === 'bars' ? Math.min(0, low) : low >= 0 ? Math.max(0, low - pad) : low - pad, kind === 'bars' ? Math.max(0, high) : high + pad)
   const min = scale[0]!, max = scale.at(-1)!
   const left = 52, bottom = 22, top = 8, right = 8
   const slot = (width - left - right) / points.length
@@ -47,7 +55,8 @@ export function TimeChart({ points, kind, label, format, height = 220, range }: 
     e.preventDefault()
     setActive(i => Math.min(points.length - 1, Math.max(0, (i ?? points.length - (step < 0 ? 0 : 1)) + step)))
   }
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.value)}`).join('')
+  const line = (list: Array<number | null>) => list.map((v, i) => v === null ? '' : `${(list[i - 1] ?? null) === null ? 'M' : 'L'}${x(i)} ${y(v)}`).join('')
+  const path = line(points.map(p => p.value))
   const bar = Math.min(24, Math.max(2, slot - 2))
   const point = active === null ? undefined : points[active]
   return (
@@ -62,6 +71,7 @@ export function TimeChart({ points, kind, label, format, height = 220, range }: 
         {kind === 'line' ? <>
           <path d={`${path}L${x(points.length - 1)} ${y(min)}L${x(0)} ${y(min)}Z`} fill="var(--c-info)" opacity={0.1} />
           {point && <line x1={x(active!)} x2={x(active!)} y1={top} y2={height - bottom} stroke="var(--c-border-strong)" />}
+          {others.map((o, i) => <path key={o.name} d={line(o.values)} fill="none" stroke="var(--c-text-2)" strokeWidth={1.75} strokeDasharray={DASHES[i]} strokeLinecap="round" />)}
           <path d={path} fill="none" stroke="var(--c-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           <circle cx={x(active ?? points.length - 1)} cy={y((point ?? points.at(-1)!).value)} r={4.5} fill="var(--c-info)" stroke="var(--c-surface)" strokeWidth={2} />
         </> : points.map((p, i) => {
@@ -71,6 +81,8 @@ export function TimeChart({ points, kind, label, format, height = 220, range }: 
         })}
       </svg>
       {point && <div className="chart-tip" aria-live="polite" style={x(active!) > width / 2 ? { right: width - x(active!) + 12 } : { left: x(active!) + 12 }}>{point.tip}</div>}
+      {others.length > 0 && <div className="legend">{[name, ...others.map(o => o.name)].map((n, i) => <span key={n}>
+        <svg width={26} height={8} aria-hidden><line x1={1} x2={25} y1={4} y2={4} stroke={i ? 'var(--c-text-2)' : 'var(--c-info)'} strokeWidth={2} strokeDasharray={i ? DASHES[i - 1] : undefined} strokeLinecap="round" /></svg>{n}</span>)}</div>}
     </div>
   )
 }

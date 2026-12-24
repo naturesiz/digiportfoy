@@ -67,7 +67,7 @@ export function xirr(flows: Flow[]): number | null {
 }
 
 /** Aradaki ay eksikse ya da bir ayın oranı bilinmiyorsa bileşik getiri hesaplanmaz. */
-function compound(results: MonthResult[]) {
+export function compound(results: MonthResult[]) {
   let index = 1
   for (const [i, r] of results.entries()) {
     if (r.rate === null || i > 0 && shiftMonth(results[i - 1]!.month, 1) !== r.month) return null

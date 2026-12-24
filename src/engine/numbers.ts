@@ -60,6 +60,8 @@ export const usd = (v: number, digits = 0) => formatter(digits, false).format(v)
 export const signedUsd = (v: number, digits = 0) => formatter(digits, true).format(v) + ' $'
 export const percent = (v: number | null, digits = 1) => v === null ? '–' : formatter(digits, true).format(v * 100) + '%'
 export const plain = (v: number, digits = 6) => formatter(digits, false, 0).format(v)
+/** Grafik ekseni: 1,2 Mn, 350 B. */
+export const compact = (v: number) => Math.abs(v) >= 1e6 ? plain(v / 1e6, 2) + ' Mn' : Math.abs(v) >= 1e4 ? plain(v / 1000, 1) + ' B' : plain(v, 0)
 
 /** Alanın nasıl okunduğunu gösterir: 1.234 bin iki yüz otuz dört müdür, belli olsun. */
 export const readAs = (value: string) => {
