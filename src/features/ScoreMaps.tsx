@@ -9,8 +9,8 @@ import type { MonthResult } from '../engine/months'
 import { compact, percent, plain } from '../engine/numbers'
 import type { V6Score } from '../engine/scoreV6'
 import { axes, MEASURES, runwayMonths, scoreTone, totalGrowth, type ScoreMonth } from '../engine/scoreMap'
+import { SHORT } from './budgetText'
 
-const NAMES = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
 const PARTS = [['saving', 'Birikim'], ['invest', 'Yatırım'], ['expense', 'Gider artışı']] as const
 
 /** Yıl yıl, ay ay skor. `cash` seçilen para birimindedir. */
@@ -26,7 +26,7 @@ export function ScoreMap({ list, cash }: { list: ScoreMonth[]; cash: CashMonth[]
   return <Card title="Isı haritası: ay ay skor" action={hasNew && <div className="segmented" role="group" aria-label="Hangi skor">
     <button type="button" aria-pressed={kind === 'v6'} onClick={() => setKind('v6')}>Yeni</button><button type="button" aria-pressed={kind === 'old'} onClick={() => setKind('old')}>Mevcut</button></div>}>
     {years.map(year => <section key={year} aria-label={`${year} skor haritası`}><h3 className="heat-year">{year}</h3><div className="heat">
-      {NAMES.map((name, i) => {
+      {SHORT.map((name, i) => {
         const key = `${year}-${String(i + 1).padStart(2, '0')}`, m = byMonth.get(key), s = m && score(m)
         if (!m) return <span key={key} className="heat-cell heat-empty"><small>{name}</small></span>
         return <button key={key} type="button" className="heat-cell" aria-pressed={m === month} style={s ? { background: toneColor(scoreTone(s.score)) } : undefined} onClick={() => setPicked(key)}

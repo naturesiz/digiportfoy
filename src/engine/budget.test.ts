@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { budgetMonthOf, budgetView, elapsed, mergeBudget, readBudgetSheets, type BudgetData, type BudgetItem, type BudgetSources, trialMonth } from './budget'
+import { budgetMonthOf, budgetView, elapsed, mergeBudget, readBudgetSheets, slices, type BudgetData, type BudgetItem, type BudgetSources, trialMonth } from './budget'
 import { instalmentAt } from './loans'
 import type { Loan } from './plans'
 import type { Sheet } from './xlsx'
@@ -27,6 +27,13 @@ test('ekstreye bağlı kalemde elle yazılan ikinci kez sayılmaz; birikim gider
   expect(budgetView(sources, ['2026-03', '2026-04'], toTl).actual.expense).toBe(1150)
   expect([instalmentAt(loan, '2026-01'), instalmentAt(loan, '2027-01'), instalmentAt(loan, '2027-02'), instalmentAt({ ...loan, closed: '2026-05' }, '2026-06')]).toEqual([0, 100, 0, 0])
 })
+test('pasta en büyük beş kalemi ve kalanını gösterir', () => {
+  const line = (name: string, actual: number) => ({ item: item(name, 'expense'), plan: 0, actual, remaining: 0, share: null })
+  const lines = [line('a', 1), line('b', 9), line('c', 8), line('d', 7), line('e', 6), line('f', 5), line('g', 2), line('iade', -4)]
+  expect(slices(lines, 'expense').map(s => [s.name, s.value])).toEqual([['b', 9], ['c', 8], ['d', 7], ['e', 6], ['f', 5], ['Diğer', 3]])
+  expect(slices(lines.slice(0, 6), 'expense')).toHaveLength(6)
+  expect(slices(lines, 'income')).toEqual([])
+})
 test('geç gelen gelir ve geçen süre', () => {
   expect(budgetMonthOf('2026-12-28', 'income', 25)).toBe('2027-01')
   expect(budgetMonthOf('2026-12-28', 'expense', 25)).toBe('2026-12')
@@ -38,7 +45,7 @@ const day = (d: string) => Date.parse(d) / 864e5 + 25_569
 const heads = (name: string) => [null, null, name, null, ...Array.from({ length: 12 }, (_, i) => day(`2026-${String(i + 1).padStart(2, '0')}-01`)), 'Total']
 const plan: Sheet = [
   heads('Income'), [null, null, 'Uydurma Maas', null, 100, 110, 120], [null, null, 'Enter Income Category'], [null, null, 'Total', null, 100, 110, 120],
-  [null, null, 'Dolar Kuru', null, 40, 41, 42],
+  [null, null, 'Dolar Kuru', null, 40, 41, 42], [null, null, 'Gerceklesen $', null, 3, null, 5], [null, null, 'Vergi-Kesintiler $', null, 1, 2, 3],
   heads('Expenses'), [null, null, 'Uydurma  Kira ', null, 30, 30, 30, 30], [null, null, 'Total', null, 30, 30, 30, 30],
 ]
 const tracking: Sheet = [
@@ -52,6 +59,7 @@ test('Excel bütçesi okunur; yarım kalan ay alınmaz, toplam satırları kalem
   expect(r).toMatchObject({ first: '2026-01', last: '2026-02', skipped: 1, dropped: ['2026-03', '2026-04'] })
   expect(r.budgetEntries.map(e => [e.date, e.month, e.amount, e.note])).toEqual([['2026-01-30', '2026-02', 105, 'not'], ['2026-02-03', '2026-02', 31, '']])
   expect(r.budgetMonths.map(m => m.lines.map(l => l.amount))).toEqual([[100, 30], [110, 30]])
+  expect(r.budgetMonths.map(m => [m.received, m.tax])).toEqual([[3, 1], [undefined, 2]])
   expect(() => readBudgetSheets(new Map([['Boş', [['x']]]]), '2026-05-01')).toThrow('bulunamadı')
 })
 test('yeni dosya eskisinin yerine geçer, elle yazılan ve düzeltilen kalır', () => {

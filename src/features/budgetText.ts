@@ -1,4 +1,10 @@
 import type { BudgetItem, BudgetKind } from '../engine/budget'
+import { plain } from '../engine/numbers'
+
+export const LONG = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+export const SHORT = LONG.map(m => m.slice(0, 3))
+export const yearMonths = (year: string) => LONG.map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
+export const pct = (v: number | null) => v === null ? '–' : '%' + plain(v * 100, 0)
 
 export const KINDS: Record<BudgetKind, string> = { income: 'Gelir', expense: 'Gider', saving: 'Birikim' }
 export const sign = (item: Pick<BudgetItem, 'currency'>) => item.currency === 'TRY' ? '₺' : '$'

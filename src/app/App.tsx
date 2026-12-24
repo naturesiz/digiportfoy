@@ -44,7 +44,7 @@ const NAV = [
   { to: '/islemler', icon: ArrowLeftRight, label: 'İşlemler' }, { to: '/kapanis', icon: CalendarCheck, label: 'Ay Kapanışı' },
   { to: '/analiz', icon: BarChart3, label: 'Analiz' },
 ]
-const PLANS = [{ to: '/analiz/nakit', label: 'Nakit akışı' }, { to: '/analiz/gecmis', label: 'Geçmiş' }, { to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/altin', label: 'Altın ve kur' }, { to: '/analiz/harcama', label: 'Harcama' }]
+const PLANS = [{ to: '/analiz/nakit', label: 'Nakit akışı' }, { to: '/analiz/gecmis', label: 'Geçmiş' }, { to: '/analiz/butce', label: 'Bütçe' }, { to: '/analiz/skor', label: 'Skor' }, { to: '/analiz/risk', label: 'Risk' }, { to: '/analiz/emeklilik', label: 'Emeklilik' }, { to: '/analiz/simulasyon', label: 'Simülasyon' }, { to: '/analiz/ev', label: 'Ev' }, { to: '/analiz/kredi', label: 'Kredi' }, { to: '/analiz/altin', label: 'Altın ve kur' }, { to: '/analiz/harcama', label: 'Harcama' }]
 
 function Shell() {
   const { meta, unit, lira } = useData()

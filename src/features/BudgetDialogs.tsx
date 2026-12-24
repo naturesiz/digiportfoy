@@ -55,6 +55,7 @@ export function PlanMonthDialog({ month, onClose }: { month: string; onClose: ()
   const { budgetItems, budgetMonths, unit } = useData(), { convert } = useBudget(), items = ordered(budgetItems)
   const textOf = (m: string) => Object.fromEntries((budgetMonths.find(b => b.month === m)?.lines ?? []).map(l => [l.itemId, plain(l.amount)]))
   const [text, setText] = useState<Record<string, string>>(() => textOf(month)), [rest, setRest] = useState(false)
+  const saved = budgetMonths.find(m => m.month === month), [dollars, setDollars] = useState({ received: saved?.received ? plain(saved.received) : '', tax: saved?.tax ? plain(saved.tax) : '' })
   const { error, busy, run } = useAction()
   const previous = budgetMonths.filter(m => m.month < month && m.lines.length).map(m => m.month).sort().at(-1)
   const total = (k: BudgetKind) => items.filter(i => i.kind === k).reduce((s, i) => s + convert(parseInput(text[i.id] ?? '') ?? 0, i.currency, month), 0)
@@ -67,14 +68,20 @@ export function PlanMonthDialog({ month, onClose }: { month: string; onClose: ()
       if (amount === null || amount < 0) throw new Error(`“${i.name}” okunamadı.`)
       return amount ? [{ itemId: i.id, amount }] : []
     })
+    const read = (raw: string, name: string) => { if (!raw.trim()) return undefined; const v = parseInput(raw); if (v === null || v < 0) throw new Error(`“${name}” okunamadı.`); return v || undefined }
+    const own = { received: read(dollars.received, 'Ele geçen'), tax: read(dollars.tax, 'Vergi ve kesintiler') }
     const months = [month, ...rest ? Array.from({ length: left }, (_, k) => shiftMonth(month, k + 1)) : []]
-    await saveBudget(months.map(m => ({ month: m, lines, updatedAt: Date.now() }))); toast('Plan kaydedildi'); onClose()
+    await saveBudget(months.map(m => { const kept = m === month ? own : { received: budgetMonths.find(b => b.month === m)?.received, tax: budgetMonths.find(b => b.month === m)?.tax }
+      return { month: m, lines, ...kept.received !== undefined && { received: kept.received }, ...kept.tax !== undefined && { tax: kept.tax }, updatedAt: Date.now() } })); toast('Plan kaydedildi'); onClose()
   })
   return <Dialog title={`${monthName(month)} planı`} wide onClose={onClose}>
     <div className="row-between wrap"><span className="muted">Dağıtılacak: <strong className={Math.abs(free) < 1 ? '' : free < 0 ? 'down' : 'up'}>{plain(free, 0)} {unit === 'TRY' ? '₺' : '$'}</strong>{Math.abs(free) < 1 && total('income') > 0 && ' · gelirin tamamı dağıtıldı'}</span>
       {previous && <button className="btn btn-sm btn-secondary" onClick={() => setText(textOf(previous))}>{monthName(previous)} planını al</button>}</div>
     {BUDGET_KINDS.map(k => items.some(i => i.kind === k) && <fieldset key={k} className="plain-set"><legend className="section-title">{KINDS[k]}</legend><div className="form-grid">
       {items.filter(i => i.kind === k).map(i => <Field key={i.id} label={`${i.name}, ${sign(i)}`}>{id => <NumberInput id={id} value={text[i.id] ?? ''} onChange={v => setText(t => ({ ...t, [i.id]: v }))} />}</Field>)}</div></fieldset>)}
+    <fieldset className="plain-set"><legend className="section-title">Gerçekleşen gelir, dolar</legend><div className="form-grid">
+      <Field label="Ele geçen, $" hint="Boşsa kayıtlardaki gelirden bulunur">{id => <NumberInput id={id} value={dollars.received} onChange={received => setDollars(d => ({ ...d, received }))} />}</Field>
+      <Field label="Vergi ve kesintiler, $">{id => <NumberInput id={id} value={dollars.tax} onChange={tax => setDollars(d => ({ ...d, tax }))} />}</Field></div></fieldset>
     {left > 0 && <label className="row"><input type="checkbox" checked={rest} onChange={e => setRest(e.target.checked)} /><span>{year} sonuna kadar her aya aynısını yaz</span></label>}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button><button className="btn btn-primary" disabled={busy} onClick={save}>Kaydet</button></div>

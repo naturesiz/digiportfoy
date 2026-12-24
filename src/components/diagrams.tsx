@@ -108,3 +108,19 @@ export function StackChart({ columns, names, colors, label, format, height = 220
     <div className="legend">{names.map((n, k) => <span key={n}><i className="swatch" style={{ background: paint(k) }} />{n}</span>)}</div>
   </div>
 }
+
+export interface Slice { name: string; value: number }
+/** Halka biçiminde pay grafiği; her dilimin adı, tutarı ve payı yanında yazar. Son dilim "Diğer" ise gridir. */
+export function PieChart({ slices, label, format, total }: { slices: Slice[]; label: string; format: (v: number) => string; total: string }) {
+  const sum = slices.reduce((s, x) => s + x.value, 0), r = 40, round = 2 * Math.PI * r
+  if (sum <= 0) return null
+  const paint = (s: Slice, i: number) => s.name === 'Diğer' || i > 4 ? 'var(--c-border-strong)' : `var(--c-cat-${i + 1})`
+  return <div className="pie" role="group" aria-label={label}>
+    <svg viewBox="0 0 100 100" aria-hidden>{slices.map((s, i) => {
+      const from = slices.slice(0, i).reduce((a, x) => a + x.value, 0) / sum * round, size = s.value / sum * round, gap = slices.length > 1 ? 1 : 0
+      return <circle key={s.name} cx={50} cy={50} r={r} fill="none" stroke={paint(s, i)} strokeWidth={16} strokeDasharray={`${Math.max(0.3, size - gap)} ${round}`} strokeDashoffset={-from} transform="rotate(-90 50 50)" />
+    })}</svg>
+    <ul>{slices.map((s, i) => <li key={s.name}><i style={{ background: paint(s, i) }} /><span className="grow">{s.name}</span><span className="num">{format(s.value)}</span><strong className="num">%{Math.round(s.value / sum * 100)}</strong></li>)}
+      <li className="pie-total"><i /><span className="grow">Toplam</span><strong className="num">{total}</strong><span /></li></ul>
+  </div>
+}

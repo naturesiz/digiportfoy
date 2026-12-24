@@ -21,7 +21,9 @@ export const budgetItemSchema = z.object({
   order: num, updatedAt: num,
 })
 /** Bir ayın planı; tutarlar kalemin para birimindedir. */
-export const budgetMonthSchema = z.object({ month: monthKey, lines: z.array(z.object({ itemId: id, amount: num.min(0).max(1e12) })).max(200), updatedAt: num })
+export const budgetMonthSchema = z.object({ month: monthKey, lines: z.array(z.object({ itemId: id, amount: num.min(0).max(1e12) })).max(200),
+  /** Elle yazılan, dolar: ayın ele geçen geliri ile vergi ve kesintileri. */
+  received: num.min(0).max(1e12).optional(), tax: num.min(0).max(1e12).optional(), updatedAt: num })
 export const budgetEntrySchema = z.object({
   id, date: isoDate,
   /** Hangi ayın bütçesine yazıldığı; ay sonunda gelen maaş gelecek ayın geliri olabilir. */
@@ -78,6 +80,12 @@ export function budgetView(s: BudgetSources, months: string[], convert: Convert)
     lines, plan: p, actual: a, unassigned: p.income - p.expense - p.saving, left: a.income - a.expense - a.saving,
     savingPlan: p.income > 0 ? p.saving / p.income : null, savingActual: a.income > 0 ? a.saving / a.income : null, notSpent: a.income > 0 ? (a.income - a.expense) / a.income : null,
   }
+}
+/** Pasta dilimleri: en büyük beş kalem, kalanı "Diğer". İadesi harcamasını aşan kalem dilim olmaz. */
+export function slices(lines: BudgetLine[], kind: BudgetKind, size = 5): Array<{ name: string; value: number }> {
+  const list = lines.filter(l => l.item.kind === kind && l.actual > 0).sort((a, b) => b.actual - a.actual).map(l => ({ name: l.item.name, value: l.actual }))
+  const rest = list.slice(size).reduce((s, x) => s + x.value, 0)
+  return list.length > size + 1 ? [...list.slice(0, size), { name: 'Diğer', value: rest }] : list
 }
 /** Ayın ekstre toplamı, TL; ekstresi yüklenmemişse null. */
 function cardTotal(expenses: ExpenseMonth[], month: string) {
@@ -140,7 +148,7 @@ export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string
     if (!items.has(key)) items.set(key, { id: key, name: name.replace(/\s+/g, ' ').slice(0, 100), kind, currency: 'TRY', source: null, order: items.size, updatedAt: stamp })
     return key
   }
-  const entries: BudgetEntry[] = []
+  const entries: BudgetEntry[] = [], dollars = new Map<string, { received?: number; tax?: number }>()
   let skipped = 0
   for (const sheet of sheets.values()) {
     const head = sheet.findIndex(r => r.some(c => words(c) === 'Date') && r.some(c => words(c) === 'Category') && r.some(c => words(c) === 'Amount'))
@@ -162,6 +170,9 @@ export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string
       if (title >= 0 && dates.filter(Boolean).length >= 6) { kind = kindOf(row[title]); months = dates; label = title; continue }
       const name = label >= 0 ? words(row[label]) : ''
       if (/^(total|toplam)/i.test(name)) kind = undefined
+      // Gelir tablosunun altındaki dolar satırları: ele geçen ile vergi ve kesintiler.
+      const extra = /^ger[cç]ekle[sş]en \$/i.test(name) ? 'received' : /^vergi.*\$/i.test(name) ? 'tax' : null
+      if (extra) { row.forEach((v, c) => { const month = months[c]; if (month && typeof v === 'number' && v > 0) dollars.set(month, { ...dollars.get(month), [extra]: v }) }); continue }
       if (!kind || !name || /^enter .* category$/i.test(name)) continue
       row.forEach((v, c) => {
         const month = months[c]
@@ -181,7 +192,7 @@ export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string
   const months = filled.filter(m => m <= last), kept = entries.filter(e => e.month <= last)
   return {
     budgetItems: [...items.values()], budgetEntries: kept,
-    budgetMonths: months.map(month => ({ month, lines: [...plans.get(month)!].map(([itemId, amount]) => ({ itemId, amount })), updatedAt: stamp })),
+    budgetMonths: months.map(month => ({ month, lines: [...plans.get(month)!].map(([itemId, amount]) => ({ itemId, amount })), ...dollars.get(month), updatedAt: stamp })),
     first: [...months, ...kept.map(e => e.month)].sort()[0]!, last, skipped, dropped: [...new Set([...filled, ...entries.map(e => e.month)])].filter(m => m > last).sort(),
   }
 }

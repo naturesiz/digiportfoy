@@ -44,6 +44,7 @@
   color: var(--c-text-2); font-size: var(--text-sm); font-weight: var(--weight-medium);
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
+button.nav-item { border: 0; background: none; text-align: left; }
 .nav-item:hover { background: var(--c-surface-2); color: var(--c-text); }
 .nav-item[aria-current='page'] { background: var(--c-surface); color: var(--c-text); box-shadow: var(--shadow-sm); }
 .nav-item svg { width: 18px; height: 18px; stroke-width: 1.8; flex: none; }
@@ -216,6 +217,7 @@
 .nav-sub { margin-top: calc(var(--space-6) * -1); }
 .amount { white-space: nowrap; }
 .nav-sub .nav-item { padding-left: calc(18px + var(--space-6)); }
+@media (max-height: 860px) { .nav-sub .nav-item { padding-top: 5px; padding-bottom: 5px; } .sidebar { padding-top: var(--space-4); padding-bottom: var(--space-4); } }
 .sidebar-footer { display: flex; flex-direction: column; gap: var(--space-3); align-items: stretch; }
 .sidebar-footer .unit-toggle { align-self: flex-start; }
 .main-settings + .page .page-header { padding-right: calc(2 * var(--touch) + 96px); }
@@ -252,16 +254,8 @@ button.heat-cell { cursor: pointer; }
 .heat-facts small { display: block; font-size: var(--text-xs); color: var(--c-text-3); }
 @media (max-width: 1100px) { .heat { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .heat { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.card > .budget-line { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--c-border); font-size: var(--text-sm); }
-.budget-line:last-of-type { border-bottom: 0; }
-.budget-line > :nth-child(even) { text-align: right; }
-.budget-line > .budget-bar { grid-column: 1 / -1; position: relative; height: 8px; margin: 4px 0; border-radius: var(--radius-pill); background: var(--c-surface-3); }
-.budget-line > .budget-bar ~ span:nth-child(4) { text-align: left; }
-.budget-line > .budget-bar ~ span:nth-child(5) { text-align: right; }
 .budget-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c-info); }
 .budget-bar i.over { background: var(--c-danger); }
-.budget-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--c-text-2); }
-.entry-row { width: calc(100% + 2 * var(--space-3)); background: none; border: 0 solid var(--c-border); border-bottom-width: 1px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .plain-set { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
 .plain-set legend { padding: 0 0 var(--space-2); }
 .plain-set > .btn { align-self: flex-start; }
@@ -342,3 +336,43 @@ button.heat-cell { cursor: pointer; }
 .bar-row .second, .swatch.second { background: var(--c-text-3); }
 .swatch { width: 14px; height: 10px; border-radius: 2px; background: var(--c-info); }
 .grid + .chart { margin-top: var(--space-5); }
+
+.budget-table .group th { padding: var(--space-5) 0 var(--space-2); font-size: var(--text-base); font-weight: var(--weight-semibold); color: var(--c-text); border-bottom: 1px solid var(--c-border-strong); }
+.budget-table .sum td { font-weight: var(--weight-semibold); background: var(--c-surface-2); border-bottom: 0; }
+.budget-table .sum td:first-child { padding-left: var(--space-2); border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.budget-table .sum td:last-child { padding-right: var(--space-2); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.budget-table .share { min-width: 150px; }
+.budget-table .share .budget-bar { display: inline-block; vertical-align: middle; width: 84px; margin-right: var(--space-2); }
+.budget-bar { position: relative; height: 8px; border-radius: var(--radius-pill); background: var(--c-surface-3); overflow: hidden; }
+.checks label { min-height: var(--touch); gap: var(--space-2); }
+.pie { display: grid; grid-template-columns: 1fr; gap: var(--space-4); justify-items: center; }
+.pie svg { width: 148px; height: 148px; }
+.pie ul { width: 100%; list-style: none; padding: 0; margin: 0; font-size: var(--text-sm); }
+.pie li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 40px; align-items: center; gap: var(--space-2); padding: 5px 0; }
+.pie li > i { width: 12px; height: 12px; border-radius: 4px; }
+.pie li > :last-child { text-align: right; }
+.pie .pie-total { border-top: 1px solid var(--c-border); margin-top: 4px; }
+.plan-grid { border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.plan-grid th, .plan-grid td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--c-border); text-align: right; white-space: nowrap; }
+.plan-grid th { font-weight: var(--weight-medium); }
+.plan-grid tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 170px; max-width: 210px; padding-left: var(--space-5); text-align: left; white-space: normal; background: var(--c-surface); }
+.plan-grid thead button { min-height: var(--touch); font-size: var(--text-sm); }
+.plan-grid thead th[aria-current] button { font-weight: var(--weight-semibold); color: var(--c-text); }
+.plan-grid .total, .plan-grid .sum > * { font-weight: var(--weight-semibold); }
+.plan-grid .sum > *, .plan-grid tr.sum > :first-child { background: var(--c-surface-2); }
+.plan-wrap { padding: 0; }
+.plan-grid .group > * { padding-top: var(--space-5); font-size: var(--text-base); font-weight: var(--weight-semibold); border-bottom-color: var(--c-border-strong); }
+@media (max-width: 600px) {
+  .budget-table .group { display: block; padding: 0; border: 0; }
+  .budget-table .group th { display: block; }
+  .budget-table .sum { padding: var(--space-3) var(--space-2); border-radius: var(--radius-sm); background: var(--c-surface-2); }
+  .budget-table .sum td, .budget-table .sum td:first-child, .budget-table .sum td:last-child { background: none; padding: 0; }
+  .stack-rows.budget-table td.head, .stack-rows.ledger-table td.head { grid-column: span 2; }
+  .stack-rows.budget-table td.head[colspan] { grid-column: 1 / -1; }
+  .stack-rows.budget-table td.head, .stack-rows.ledger-table td.head { order: -2; }
+  .stack-rows.budget-table td.share, .stack-rows.ledger-table td.sumcell { order: -1; min-width: 0; text-align: right; }
+  .stack-rows.ledger-table td.sumcell { align-self: center; font-weight: var(--weight-semibold); }
+  .stack-rows .share::before, .stack-rows .sumcell::before { content: none; }
+  .budget-table .share .budget-bar { width: 44px; }
+  .plan-grid tr > :first-child { min-width: 124px; max-width: 132px; }
+}

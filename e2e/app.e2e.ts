@@ -139,7 +139,7 @@ test('getiri dönemleri ve iki skor görünür', async ({ page }) => {
   const xirr = page.getByRole('row').filter({ hasText: 'Paranın yıllık getirisi' })
   await expect(xirr.getByRole('cell').nth(1)).toHaveText(/^[+−-]?[\d.,]+%$/)
   await expect(page.getByText(/ABD enflasyonu/).last()).toBeVisible()
-  await page.getByRole('link', { name: 'Skor', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name: 'Skor', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Mevcut skor' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Yeni skor (v6)' })).toBeVisible()
   // Isı haritaları: ay seçilince ayrıntısı açılır, öteki skora geçilir.
@@ -259,7 +259,7 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
     await page.goto('/#/' + path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await page.waitForTimeout(150)
-    expect((await page.locator('.page').innerText()).split('\n').filter(l => /\d ([$₺]|USD|TRY)/.test(l)), path).toEqual([])
+    expect((await pageText(page, path)).split('\n').filter(l => /\d ([$₺]|USD|TRY)/.test(l)), path).toEqual([])
   }
   await page.reload()
   await page.getByRole('button', { name: 'Tutarları göster' }).filter({ visible: true }).click()
@@ -272,6 +272,7 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
 
   await page.goto('/#/analiz/butce')
   await page.getByRole('button', { name: 'TL', exact: true }).click()
+  await page.getByRole('button', { name: 'Planlama', exact: true }).click()
   await page.getByLabel('Çalışacağın saat').fill('80')
   await page.getByLabel('Saat ücreti').fill('1.000')
   await page.getByLabel('Gider, ₺').fill('50.000')
@@ -280,6 +281,7 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
   await page.getByRole('button', { name: 'Denemeyi sakla' }).click()
   await expect(page.getByText('Deneme saklandı')).toBeVisible()
   await page.reload()
+  await page.getByRole('button', { name: 'Planlama', exact: true }).click()
   await expect(page.getByLabel('Çalışacağın saat')).toHaveValue('80')
 
   await page.goto('/#/analiz/risk')
@@ -335,11 +337,15 @@ test('sınıflar ay ay, risk aralıkları, kendi senaryon, yıllara hedef ve tah
   const line = page.locator('.legend').getByRole('button', { name: 'Planlanan gider' })
   await line.click()
   await expect(line).toHaveAttribute('aria-pressed', 'false')
-  await page.getByRole('group', { name: 'Grafikteki tür' }).getByRole('button', { name: 'Gelir' }).click()
-  await page.getByRole('button', { name: 'Yıl', exact: true }).click()
   await expect(page.getByText(/^Ayda ortalama/).first()).toBeVisible()
 })
 
+/** Ekranın yazısı; bütçede üç sayfanın hepsi. */
+async function pageText(page: Page, path: string) {
+  let text = await page.locator('.page').innerText()
+  if (path === 'analiz/butce') for (const name of ['Planlama', 'Kayıtlar']) { await page.getByRole('button', { name, exact: true }).click(); text += '\n' + await page.locator('.page').innerText() }
+  return text
+}
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
   await demo(page)
   await expect(page.locator('.hero')).toHaveText(/ \$$/)
@@ -353,7 +359,7 @@ test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({
       await page.goto('/#/' + path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.waitForTimeout(200)
-      const lines = (await page.locator('.page').innerText()).split('\n').filter(l => other.test(l))
+      const lines = (await pageText(page, path)).split('\n').filter(l => other.test(l))
       // Yalnız ana toplamın ve son kart ekstresinin altında öbür birimdeki karşılığı da yazar.
       expect(lines.length, path + ': ' + lines.join(' | ')).toBeLessThanOrEqual(path === '' || path === 'analiz/harcama' ? 1 : 0)
     }
@@ -391,7 +397,10 @@ test('bütçe: kayıt eklenir, plan yazılır, kapanışa taşınır', async ({ 
   await page.getByRole('button', { name: 'Hazır kalemlerle başla' }).click()
   await page.getByRole('button', { name: 'TL', exact: true }).filter({ visible: true }).click()
   const d = page.getByRole('dialog'), month = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }).slice(0, 7)
-  await page.getByRole('button', { name: /planı$/ }).click()
+  const tab = (name: string) => page.getByRole('group', { name: 'Bütçe sayfası' }).getByRole('button', { name, exact: true }).click()
+  const monthLabel = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'))
+  await tab('Planlama')
+  await page.getByRole('button', { name: `${monthLabel} planı` }).click()
   await d.getByLabel('Maaş').fill('100.000')
   await d.getByLabel('Faturalar').fill('4.000')
   await d.getByLabel('Yatırım').fill('30.000')
@@ -404,11 +413,25 @@ test('bütçe: kayıt eklenir, plan yazılır, kapanışa taşınır', async ({ 
     await d.getByRole('button', { name: 'Kaydet' }).click()
     await expect(d).toBeHidden()
   }
-  await expect(page.getByText('500 ₺ aşıldı')).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Dağıtılacak' }).getByText('66.000 ₺').first()).toBeAttached()
+  await tab('Özet')
+  await page.getByLabel('Dönem').selectOption(month.slice(5))
+  const bills = page.getByRole('table', { name: 'Bütçe analizi' }).locator('tr', { hasText: 'Faturalar' })
+  await expect(bills.locator('[data-label="Aşan"]')).toHaveText('500 ₺')
   await expect(page.getByText(/Gelirin %96 kadarı harcanmadı/)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Gider nereye gitti?' })).toContainText('Faturalar')
+  const chart = page.getByRole('heading', { name: 'Gelir', exact: true })
+  await expect(chart).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Gelir' }).uncheck()
+  await expect(chart).toBeHidden()
+  await tab('Kayıtlar')
+  await page.getByLabel('Tür').selectOption('Gider')
+  await expect(page.getByRole('status').filter({ hasText: '1 kayıt, toplam 4.500 ₺' })).toBeVisible()
   await page.getByRole('button', { name: /^Faturalar/ }).click()
   await d.getByRole('button', { name: 'Sil', exact: true }).click()
-  await expect(page.getByText('4.000 ₺ kaldı')).toBeVisible()
+  await expect(page.getByText('Bu seçimde kayıt yok.')).toBeVisible()
+  await tab('Özet')
+  await expect(bills.locator('[data-label="Kalan"]')).toHaveText('4.000 ₺')
   await page.goto('/#/islemler')
   await page.getByRole('button', { name: 'Yeni işlem' }).click()
   await d.getByLabel('Tarih').fill('2025-01-10'); await d.getByLabel('Kod').fill('UYD'); await d.getByLabel('Yeni hesabın adı').fill('Kasa')
