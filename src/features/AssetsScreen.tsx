@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dateName, monthName, useData } from '../app/data'
+import { amount, dateName, monthName, useData } from '../app/data'
 import { useRates } from '../app/rates'
 import { toast } from '../app/toast'
 import { PriceList } from '../components/PriceList'
@@ -49,7 +49,7 @@ export default function AssetsScreen() {
 
 function Table({ positions, closed, limit = '', onSelect }: { positions: Position[]; closed?: boolean; limit?: string; onSelect: (id: string) => void }) {
   const { unit } = useData()
-  const each = (v: number) => `${plain(v, Math.abs(v) < 1 ? 4 : 2)} ${unit === 'TRY' ? '₺' : '$'}`
+  const each = (v: number) => amount(v, unit, Math.abs(v) < 1 ? 4 : 2)
   // Telefonda ürünün değeri ve kârı kaydırmadan görünür; kalanı ürüne dokununca açılır.
   const rest = closed ? 'n' : 'n wide'
   return <div className="table-wrap"><table className="table">

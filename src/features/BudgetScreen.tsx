@@ -11,6 +11,7 @@ import { shiftMonth } from '../engine/months'
 import { compact, plain } from '../engine/numbers'
 import { EntryDialog, ImportBudgetDialog, ItemsDialog, PlanMonthDialog } from './BudgetDialogs'
 import { KINDS, starterItems } from './budgetText'
+import { TrialCard } from './TrialCard'
 import { useBudget } from './useBudget'
 
 const pct = (v: number | null) => v === null ? '–' : '%' + plain(v * 100, 0)
@@ -69,6 +70,7 @@ export default function BudgetScreen() {
         points={trail.map(t => { const kept = t.v.actual.income - t.v.actual.expense; return { label: shortMonth(t.month), value: kept, tip: <><strong>{text(kept)}</strong>Birikime ayrılan {text(t.v.actual.saving)}<br />{monthName(t.month)}</> } })} />
         <p className="field-hint">Gelir eksi gider; birikime ayırdığın da içinde.</p></Card>
     </div>}
+    {span === 'month' && <TrialCard planned={view([month], 'TRY').plan.expense} />}
     <Card title={`Kayıtlar, ${title}`}>{list.length ? <><div className="list">{list.slice(0, limit).map(e => { const item = byId.get(e.itemId)
       return <button key={e.id} type="button" className="list-row list-row-link entry-row" onClick={() => setOpen(e)}><span className="grow"><strong>{item?.name ?? 'Silinmiş kalem'}</strong><span className="subtle small">{dateName(e.date)}{e.date.slice(0, 7) !== e.month && `, ${monthName(e.month)} bütçesi`}{e.note && ` · ${e.note}`}</span></span>
         <span className="num amount">{item?.kind === 'income' ? '+' : ''}{text(convert(e.amount, item?.currency ?? 'TRY', e.month))}</span></button> })}</div>

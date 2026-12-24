@@ -200,6 +200,41 @@ test('altın ve kur: her ay altın denenir, krediler yan yana durur', async ({ p
   await expect(page.locator('.legend').getByText('S&P 500')).toBeVisible()
 })
 
+test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async ({ page }) => {
+  await demo(page)
+  await page.getByRole('button', { name: 'Tutarları gizle' }).filter({ visible: true }).click()
+  await expect(page.locator('.hero')).toHaveText('••• $')
+  for (const path of ['', 'varliklar', 'islemler', 'kapanis', 'analiz', 'analiz/nakit', 'analiz/gecmis', 'analiz/butce', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/altin', 'analiz/harcama']) {
+    await page.goto('/#/' + path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(150)
+    expect((await page.locator('.page').innerText()).split('\n').filter(l => /\d ([$₺]|USD|TRY)/.test(l)), path).toEqual([])
+  }
+  await page.reload()
+  await page.getByRole('button', { name: 'Tutarları göster' }).filter({ visible: true }).click()
+
+  await page.getByRole('searchbox', { name: 'Ara' }).fill('market')
+  const some = page.getByRole('status').filter({ hasText: 'hareket' })
+  await expect(some).toContainText(/^\d+ hareket/)
+  await page.getByRole('searchbox', { name: 'Ara' }).fill('yokböylebirşey')
+  await expect(page.getByText('Aradığın gibi hareket yok.')).toBeVisible()
+
+  await page.goto('/#/analiz/butce')
+  await page.getByRole('button', { name: 'TL', exact: true }).click()
+  await page.getByLabel('Çalışacağın saat').fill('80')
+  await page.getByLabel('Saat ücreti').fill('1.000')
+  await page.getByLabel('Gider, ₺').fill('50.000')
+  await expect(page.getByText('Gideri karşılamak için 50 saat yeter')).toBeVisible()
+  await expect(page.getByText('+30.000 ₺')).toBeVisible()
+  await page.getByRole('button', { name: 'Denemeyi sakla' }).click()
+  await page.reload()
+  await expect(page.getByLabel('Çalışacağın saat')).toHaveValue('80')
+
+  await page.goto('/#/analiz/risk')
+  await page.getByLabel('Kripto, %').fill('50')
+  await expect(page.getByText(/hesapta 100’e oranlanır/)).toBeVisible()
+})
+
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
   await demo(page)
   await expect(page.locator('.hero')).toHaveText(/ \$$/)

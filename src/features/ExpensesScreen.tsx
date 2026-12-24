@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
+import { amount, dateName, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { toast } from '../app/toast'
 import { ShareBars, TimeChart } from '../components/charts'
 import { AnalysisHeader, FromFile } from '../components/PlanForm'
@@ -12,12 +12,16 @@ import { compact, plain, usd } from '../engine/numbers'
 import { readXlsx } from '../engine/xlsx'
 
 const GROUPS = [['category', 'Kategori'], ['holder', 'Kart sahibi'], ['card', 'Kart']] as const
-const lira = (v: number) => plain(v, 0) + ' ₺'
+const lira = (v: number) => amount(v, 'TRY')
+const KIND = { spend: null, payment: 'Kart ödemesi', planned: 'Gelecek taksit' }
+const day = (date: string, month: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? dateName(date) : date || monthName(month)
+const PAGE = 25, fold = (s: string) => s.toLocaleLowerCase('tr')
 
 export default function ExpensesScreen() {
   const { expenses, results, meta, today, unit, usdTry, lira: closing } = useData()
   const [open, setOpen] = useState<'import' | 'clear' | null>(null)
   const [picked, setPicked] = useState('12')
+  const [query, setQuery] = useState(''), [limit, setLimit] = useState(PAGE)
   const [group, setGroup] = useState<'category' | 'holder' | 'card'>('category')
   const real = expenses.filter(hasSpending).toSorted((a, b) => a.month < b.month ? -1 : 1), summary = expenseMonths(expenses, usdTryRates, results)
   const spent = summary.filter(s => real.some(m => m.month === s.month)), planned = summary.filter(s => s.planned > 0 && s.month >= today.slice(0, 7))
@@ -28,7 +32,10 @@ export default function ExpensesScreen() {
   const own = (v: number, month: string) => unit === 'TRY' ? v : rates[month] ? v / rates[month].average : 0
   const write = (v: number) => amount(v, unit), other = (tl: number, month: string) => unit === 'TRY' ? rates[month] ? usd(tl / rates[month].average) : undefined : lira(tl)
   const groups = expensesBy(shown, group, rates).map(g => ({ label: g.label, value: unit === 'TRY' ? g.tl : g.usd ?? 0 })), total = groups.reduce((s, g) => s + g.value, 0)
-  const rows = shown.flatMap(m => m.rows.filter(r => r.kind === 'spend').map(r => ({ ...r, own: own(r.amount, m.month) }))).toSorted((a, b) => b.own - a.own).slice(0, 15)
+  const rows = shown.flatMap(m => m.rows.filter(r => r.kind === 'spend').map(r => ({ ...r, month: m.month, own: own(r.amount, m.month) }))).toSorted((a, b) => b.own - a.own).slice(0, 10)
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  const found = expenses.toSorted((a, b) => b.month.localeCompare(a.month)).flatMap(m => m.rows.map(r => ({ ...r, month: m.month, own: own(r.amount, m.month) })).toSorted((a, b) => b.date.localeCompare(a.date)))
+    .filter(r => { const text = fold([r.text, r.category, r.card, r.holder, monthName(r.month)].filter(Boolean).join(' ')); return words.every(w => text.includes(w)) })
   const last = spent.at(-1), twelve = spent.slice(-12)
   const demo = meta.get('demo') === true
   return <>
@@ -47,7 +54,13 @@ export default function ExpensesScreen() {
         <div className="segmented" role="group" aria-label="Gruplama" style={{ marginBottom: 'var(--space-3)' }}>{GROUPS.map(([k, label]) => <button key={k} aria-pressed={group === k} onClick={() => setGroup(k)}>{label}</button>)}</div>
         <ShareBars items={groups.map(g => ({ label: g.label, share: Math.max(0, total ? g.value / total : 0), text: `${plain(total ? g.value / total * 100 : 0, 1)}% · ${write(g.value)}` }))} />
       </Card>
-      <Card title="En büyük harcamalar"><div className="table-wrap"><table className="table"><tbody>{rows.map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[r.date, r.category, r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n">{write(r.own)}</td></tr>)}</tbody></table></div></Card>
+      <Card title="En büyük harcamalar"><div className="table-wrap"><table className="table"><tbody>{rows.map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[day(r.date, r.month), r.category, r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n">{write(r.own)}</td></tr>)}</tbody></table></div></Card>
+      <Card title="Bütün hareketler">
+        <Field label="Ara" hint="Açıklama, kategori, kart ya da ay; örneğin “market mart”">{id => <input id={id} className="input" type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE) }} />}</Field>
+        <p className="muted" role="status">{found.length ? `${plain(found.length)} hareket, harcama toplamı ${write(found.filter(r => r.kind === 'spend').reduce((s, r) => s + r.own, 0))}` : 'Aradığın gibi hareket yok.'}</p>
+        <div className="table-wrap"><table className="table"><tbody>{found.slice(0, limit).map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[day(r.date, r.month), r.category, KIND[r.kind], r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n"><Money value={r.own} /></td></tr>)}</tbody></table></div>
+        {found.length > limit && <button className="btn btn-sm btn-secondary" onClick={() => setLimit(n => n + PAGE)}>{Math.min(PAGE, found.length - limit)} hareket daha</button>}
+      </Card>
       {spent.some(s => s.recorded !== null) && <Card title="Ay kapanışındaki giderle karşılaştırma"><div className="table-wrap"><table className="table">
         <thead><tr><th>Ay</th><th className="n">Karttan</th><th className="n">Kapanışta yazdığın</th><th className="n">Fark</th></tr></thead>
         <tbody>{spent.filter(s => s.recorded !== null).slice(-12).reverse().map(s => ({ ...s, card: s.usd === null ? null : unit === 'TRY' ? s.tl : s.usd, mine: unit === 'TRY' ? s.recorded! * (closing?.average(s.month) ?? NaN) : s.recorded! })).map(s => <tr key={s.month}><td><strong>{shortMonth(s.month)}</strong></td><td className="n"><Money value={s.card} /></td><td className="n"><Money value={s.mine} /></td><td className="n">{s.card === null ? '–' : signedAmount(s.mine - s.card, unit)}</td></tr>)}</tbody>

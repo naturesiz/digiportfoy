@@ -93,7 +93,7 @@ export function ItemsDialog({ onClose }: { onClose: () => void }) {
     if (named.some(i => !i.name)) throw new Error('Adı boş kalem var.')
     const before = new Map(budgetItems.map(i => [i.id, JSON.stringify(i)])), changed = named.filter(i => before.get(i.id) !== JSON.stringify(i))
     await saveBudget([], changed.map(i => ({ ...i, updatedAt: Date.now() })))
-    await savePlan({ id: 'budget', lateDay: day, updatedAt: Date.now() }); toast('Kaydedildi'); onClose()
+    await savePlan({ ...plans.find(p => p.id === 'budget'), id: 'budget', lateDay: day, updatedAt: Date.now() }); toast('Kaydedildi'); onClose()
   })
   const remove = (item: BudgetItem) => run(async () => { if (budgetItems.some(i => i.id === item.id)) await deleteBudgetItem(item.id); setItems(list => list.filter(i => i.id !== item.id)) })
   return <Dialog title="Bütçe kalemleri" wide onClose={onClose}>

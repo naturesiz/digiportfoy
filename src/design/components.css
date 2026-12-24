@@ -218,7 +218,8 @@
 .nav-sub .nav-item { padding-left: calc(18px + var(--space-6)); }
 .sidebar-footer { display: flex; flex-direction: column; gap: var(--space-3); align-items: stretch; }
 .sidebar-footer .unit-toggle { align-self: flex-start; }
-.main-settings + .page .page-header { padding-right: calc(var(--touch) + 92px); }
+.main-settings + .page .page-header { padding-right: calc(2 * var(--touch) + 96px); }
+@media (max-width: 600px) { .main-settings + .page > .page-header:first-child { padding-top: var(--touch); padding-right: 0; } }
 .main-settings + .page > .notice:first-child { margin-top: var(--touch); }
 @media (min-width: 900px) { .main-settings { display: none; } .main-settings + .page .page-header { padding-right: 0; } .main-settings + .page > .notice:first-child { margin-top: 0; } }
 

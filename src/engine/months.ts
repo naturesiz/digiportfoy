@@ -130,6 +130,14 @@ export function tlShare(result: MonthResult, accounts: Account[]): number | null
   return result.close > 0 ? tl / result.close : null
 }
 
+/** Portföyün TL, döviz ve emtia payları. Emtia sınıfının TL'ye bağlı olmayan kısmı emtiadır; payı yazılmamış hesap varsa null. */
+export function currencySplit(result: MonthResult, accounts: Account[]): { tl: number; foreign: number; commodity: number } | null {
+  const tl = tlShare(result, accounts), byId = new Map(accounts.map(a => [a.id, a]))
+  if (tl === null) return null
+  const commodity = result.rows.reduce((s, r) => { const a = byId.get(r.accountId); return a?.assetClass === 'Emtia' ? s + r.close * (1 - (a.tlShare ?? 0)) : s }, 0) / result.close
+  return { tl, foreign: 1 - tl - commodity, commodity }
+}
+
 /** İşlem defterindeki nakit hareketlerinden ay kapanışının katkı ve transfer önerisi. */
 export function flowsFor(month: string, transactions: Transaction[]) {
   const flows = new Map<string, { contribution: number; withdrawal: number; transfer: number }>()

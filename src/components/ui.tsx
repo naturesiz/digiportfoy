@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
-import { AlertTriangle, X } from 'lucide-react'
+import { AlertTriangle, Eye, EyeOff, X } from 'lucide-react'
 import { amount, signedAmount, useData } from '../app/data'
+import { togglePrivacy } from '../app/privacy'
 import { parseInput, percent } from '../engine/numbers'
 import type { Unit } from '../engine/positions'
 import { setMeta } from '../db/repo'
@@ -56,6 +57,11 @@ export function UnitToggle({ short }: { short?: boolean }) {
       ))}
     </div>
   )
+}
+
+export function PrivacyToggle({ label }: { label?: boolean }) {
+  const { hidden } = useData(), text = hidden ? 'Tutarları göster' : 'Tutarları gizle', Icon = hidden ? EyeOff : Eye
+  return <button type="button" className={label ? 'nav-item' : 'icon-btn'} aria-label={text} title={text} onClick={togglePrivacy}><Icon />{label && ` ${text}`}</button>
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {

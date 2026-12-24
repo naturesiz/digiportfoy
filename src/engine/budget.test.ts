@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { budgetMonthOf, budgetView, elapsed, mergeBudget, readBudgetSheets, type BudgetData, type BudgetItem, type BudgetSources } from './budget'
+import { budgetMonthOf, budgetView, elapsed, mergeBudget, readBudgetSheets, type BudgetData, type BudgetItem, type BudgetSources, trialMonth } from './budget'
 import { instalmentAt } from './loans'
 import type { Loan } from './plans'
 import type { Sheet } from './xlsx'
@@ -70,4 +70,10 @@ test('yeni dosya eskisinin yerine geçer, elle yazılan ve düzeltilen kalır', 
   // Uygulamada aynı adla açılmış kalemle birleşir.
   const twin = mergeBudget(file, { ...empty, budgetItems: [{ ...item('kira', 'expense'), name: 'uydurma kira' }] })
   expect(twin.put.budgetItems).toHaveLength(1); expect(twin.put.budgetEntries[1]!.itemId).toBe('kira')
+})
+
+test('ay denemesi: gelir, birikim ve gereken saat', () => {
+  expect(trialMonth({ hours: 80, hourly: 100, bonus: 1000, allowance: 500, expense: 6000 })).toEqual({ income: 9500, saving: 3500, rate: 3500 / 9500, needed: 45 })
+  expect(trialMonth({ hours: 0, hourly: 0, bonus: 0, allowance: 0, expense: 10 })).toMatchObject({ rate: null, needed: null })
+  expect(trialMonth({ hours: 1, hourly: 10, bonus: 100, allowance: 0, expense: 50 }).needed).toBe(0)
 })

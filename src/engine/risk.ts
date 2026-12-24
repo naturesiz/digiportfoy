@@ -111,6 +111,14 @@ export function riskAtCorrelation(plan: RiskPlan, weights: ReadonlyMap<string, n
   return model && 'risk' in model ? model.risk : null
 }
 
+/** Denenen yüzdelerle risk. Elde olmayan sınıfın TL payı bilinmez: BIST TL'ye, diğerleri dolara bağlı sayılır. */
+export function tryWeights(plan: RiskPlan, shares: ReadonlyMap<string, number>, currency: CurrencyRisk): RiskModel | null {
+  const used = new Map([...shares].filter(([, v]) => v > 0))
+  const share = new Map([...used.keys()].map(n => [n, currency.share.get(n) ?? (n === 'BIST' ? 1 : 0)]))
+  const model = riskModel(plan, used, { risk: currency.risk, share })
+  return model && 'risk' in model ? model : null
+}
+
 export interface MeasuredRisk {
   months: number
   /** Aylık getirilerin yıla çevrilmiş oynaklığı. */

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { cashMonths, moneyFlow, resilience, savingChange, savingYears, type CashMonth } from './cashflow'
 import { contributionBase, drawdowns, lossFrequency, rollingSharpe, rollingVolatility, rollingXirr, warnings, wealthSteps } from './history'
-import { computeMonths, propertyIds, shiftMonth } from './months'
+import { computeMonths, currencySplit, propertyIds, shiftMonth } from './months'
+import { setMasked, compact, percent, signedUsd, usd } from './numbers'
+import { startRiskPlan, tryWeights } from './risk'
 import type { Account, Month } from './types'
 
 const accounts = [['a', 'Fon'], ['b', 'Nakit'], ['ev', 'Mülk']].map(([id, assetClass]) => ({ id, name: id, assetClass, tlShare: 0, updatedAt: 0 })) as Account[]
@@ -84,5 +86,27 @@ describe('nakit akışı', () => {
     expect(cut!.emptyAt).toBe(3); expect(cut!.balances.at(-1)).toBe(0)
     expect(fall!.balances[1]).toBe(60)
     expect(all!.emptyAt).toBe(2)
+  })
+})
+
+describe('küçük parçalar', () => {
+  it('TL, döviz ve emtia payları bire tamamlanır; TL payı yazılmamışsa hesaplanmaz', () => {
+    const own = [{ ...accounts[0]!, assetClass: 'Emtia', tlShare: 0.25 }, { ...accounts[1]!, tlShare: 1 }, accounts[2]!], last = months([0]).at(-1)!
+    expect(currencySplit(last, own)).toEqual({ tl: 0.55, foreign: expect.closeTo(0, 9), commodity: 0.45 })
+    expect(currencySplit(last, [{ ...own[0]!, tlShare: null }, own[1]!])).toBeNull()
+  })
+  it('ağırlık denemesi yüzdeleri kendi toplamına oranlar; TL varlığa kur riski ekler', () => {
+    const plan = startRiskPlan(), currency = { risk: 0.2, share: new Map<string, number>() }
+    const half = tryWeights(plan, new Map([['ETF', 25], ['Emtia', 25]]), currency)!, whole = tryWeights(plan, new Map([['ETF', 50], ['Emtia', 50], ['Kripto', 0]]), currency)!
+    expect(half.risk).toBeCloseTo(whole.risk, 12)
+    expect(half.expected).toBeCloseTo(0.055, 9)
+    expect(tryWeights(plan, new Map([['BIST', 100]]), currency)!.currencyShare).not.toBe(0)
+    expect(tryWeights(plan, new Map([['BIST', 100]]), { risk: 0.2, share: new Map([['BIST', 0]]) })!.currencyShare).toBe(0)
+  })
+  it('gizliyken tutar yazılmaz, oran yazılır', () => {
+    setMasked(true)
+    expect([usd(1234), signedUsd(-5), compact(20000), percent(0.1)]).toEqual(['••• $', '••• $', '•••', '+10,0%'])
+    setMasked(false)
+    expect(usd(1234)).toBe('1.234 $')
   })
 })

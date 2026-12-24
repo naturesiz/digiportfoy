@@ -89,11 +89,13 @@ function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; path
     ...plan.pension > 0 ? [[pensionAt, 'Emekli maaşı başlar', `Ayda ${show(plan.pension)}`] as [string, string, string]] : [],
     [out.month, out.value <= 0 ? 'Para biter' : 'Planın sonu', out.value <= 0 ? 'Orta getiriyle' : `Orta getiriyle ${show(out.value)} kalır`],
   ].filter((e): e is [string, string, string] => e[0]! >= r.month).sort((a, b) => a[0].localeCompare(b[0]))
+  const four = r.cases[1].projected * 0.04 / 12
   const grid = spendReturnGrid(plan, r), ages = retireAges(plan, r), order = returnOrder(plan, r), past = readiness(results, plan, usCpi)
   const spends = [0.6, 0.8, 1, 1.2, 1.4, 1.6].map(k => plan.monthlySpend * k)
   const yearly = paths[1]!.map((p, i) => ({ month: p.month, values: paths.map(list => list[i]?.value ?? 0) }))
   return <>
-    <Card title="Yol haritası"><div className="table-wrap"><table className="table"><tbody>{events.map(([m, name, hint]) => <tr key={m + name}><td><strong>{name}</strong><small>{hint}</small></td><td className="n">{monthName(m)}<small>{ageAt(m)} yaş</small></td></tr>)}</tbody></table></div></Card>
+    <Card title="Yol haritası"><div className="table-wrap"><table className="table"><tbody>{events.map(([m, name, hint]) => <tr key={m + name}><td><strong>{name}</strong><small>{hint}</small></td><td className="n">{monthName(m)}<small>{ageAt(m)} yaş</small></td></tr>)}</tbody></table></div>
+      <p className="field-hint">%4 kuralı: birikmesi beklenen paranın her yıl %4’ünü çekersen ayda {show(four)} eder; istediğin harcama{plan.pension > 0 ? ', emekli maaşı düşünce,' : ''} {show(Math.max(0, plan.monthlySpend - plan.pension))}. Bu kural 30 yıllık emeklilikler için bulunmuş kaba bir ölçüdür.</p></Card>
     <Card title="Hangi harcama ve getiride para yeter?"><Matrix label="Aylık harcama ve yıllık getiriye göre karşılama oranı" corner="Aylık harcama / getiri"
       columns={grid.returns.map((v, i) => ({ text: '%' + plain(v * 100, 1), current: i === 4 }))}
       rows={grid.spends.map((v, i) => ({ text: compact(convert(v) ?? 0) + (unit === 'TRY' ? ' ₺' : ' $'), current: i === 3, cells: grid.ratio[i]!.map(x => ({ text: ratio(x), tone: x === null ? 1 : (x - 1) * 2.5 })) }))} />

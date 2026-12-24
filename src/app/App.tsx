@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, BarChart3, CalendarCheck, Home, Layers, Settings } from 'lucide-react'
 import { db } from '../db/db'
 import { clearAll, readAll } from '../db/repo'
-import { Confirm, Notice, UnitToggle } from '../components/ui'
+import { Confirm, Notice, PrivacyToggle, UnitToggle } from '../components/ui'
 import { startRates } from './rates'
 import { DataContext, useAppData, useData } from './data'
 import { toast, useToast } from './toast'
@@ -61,10 +61,10 @@ function Shell() {
         <nav className="nav nav-sub" aria-label="Planlar">
           {PLANS.map(({ to, label }) => <NavLink key={to} to={to} className="nav-item">{label}</NavLink>)}
         </nav>
-        <div className="sidebar-footer"><UnitToggle /><NavLink to="/ayarlar" className="nav-item"><Settings /> Ayarlar</NavLink></div>
+        <div className="sidebar-footer"><UnitToggle /><PrivacyToggle label /><NavLink to="/ayarlar" className="nav-item"><Settings /> Ayarlar</NavLink></div>
       </aside>
       <main className="main" id="main">
-        <div className="main-settings"><UnitToggle short /><NavLink to="/ayarlar" className="icon-btn" aria-label="Ayarlar"><Settings /></NavLink></div>
+        <div className="main-settings"><UnitToggle short /><PrivacyToggle /><NavLink to="/ayarlar" className="icon-btn" aria-label="Ayarlar"><Settings /></NavLink></div>
         <div className="page">
           {meta.get('demo') === true && <div className="notice info">
             <span className="grow"><strong>Örnek veri.</strong> Bu ekrandaki bütün tutarlar uydurmadır.</span>

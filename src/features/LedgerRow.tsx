@@ -6,10 +6,10 @@ import type { Transaction } from '../engine/types'
 import { TYPE_NAMES } from './typeNames'
 
 export function LedgerRow({ t, onOpen }: { t: Transaction; onOpen?: () => void }) {
-  const { assets, accounts, unit } = useData()
+  const { assets, accounts, unit, hidden } = useData()
   const asset = assets.find(a => a.id === t.assetId)
   const account = (id: string | null) => accounts.find(a => a.id === id)?.name ?? ''
-  const detail = asset && t.type !== 'income' ? `${plain(t.quantity, 6)} × ${plain(t.price, 4)} ${t.currency}` : t.currency === unit ? '' : `${plain(t.quantity * t.price, 2)} ${t.currency}`
+  const detail = hidden ? '' : asset && t.type !== 'income' ? `${plain(t.quantity, 6)} × ${plain(t.price, 4)} ${t.currency}` : t.currency === unit ? '' : `${plain(t.quantity * t.price, 2)} ${t.currency}`
   // Her işlem kendi gününün kuruyla çevrilir; TL için kuru yazılmamışsa çizgi çıkar.
   const rate = factor(t, unit)
   const body = <>

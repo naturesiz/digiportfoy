@@ -12,7 +12,7 @@ import { warnings } from '../engine/history'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
-import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, startRiskPlan, validCorrelation, type CurrencyRisk } from '../engine/risk'
+import { classWeights, liraWeights, measuredRisk, riskAtCorrelation, riskModel, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
 import { stressTests } from '../engine/stress'
 
 const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
@@ -47,18 +47,19 @@ export default function RiskScreen() {
         <Stat label="Yıllık risk" hint={`Üç yılın ikisinde sonuç, beklentinin en çok ${inText(model.risk)} altında ya da üstünde kalır. Aylık ${inText(model.monthlyRisk)}.`}>{share(model.risk)}</Stat>
         <Stat label="Beklenen yıllık getiri" hint="Sınıf beklentilerinin ağırlıklı ortalaması"><Rate value={model.expected} /></Stat>
         <Stat label="Kötü bir yılda" hint={`Yirmi yılda bir bundan da kötüsü olur; o zaman ortalama kayıp ${show(model.cvar95 * last.close)}.`}>{model.var95 > 0 ? <Money value={convert(-model.var95 * last.close)} signed /> : 'Kayıp beklenmiyor'}</Stat>
-        <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
+        <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}. Aylık karşılığı ${model.monthlySharpe === null ? '–' : plain(model.monthlySharpe, 2)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
       </div>
       <Card title="Risk nereden geliyor?"><div className="table-wrap"><table className="table">
         <thead><tr><th>Sınıf</th><th className="n">Portföydeki pay</th><th className="n">Riskteki pay</th><th className="n">Verim</th></tr></thead>
         <tbody>{model.parts.map(p => <tr key={p.name}><td><strong>{p.name}</strong></td><td className="n">{share(p.weight)}</td><td className="n">{share(p.contribution)}</td><td className="n">{p.efficiency === null ? '–' : plain(p.efficiency, 2)}</td></tr>)}</tbody>
       </table></div>
-        <p className="field-hint">Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. Toplam riskin {inText(model.currencyShare)} kadarı dolar kurundan geliyor; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
+        <p className="field-hint">Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. {model.currencyShare < 0 ? `Dolar kuru bu dağılımda toplam riski ${inText(-model.currencyShare)} azaltıyor` : `Toplam riskin ${inText(model.currencyShare)} kadarı dolar kurundan geliyor`}; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
           {unknown.length > 0 && ` TL payı yazılmamış hesaplar dolar sayıldı: ${unknown.map(a => a.name).join(', ')}.`}</p></Card>
+      <WeightCard key={last.month + plan.updatedAt} plan={plan} now={model} currency={currency} />
       {model.correlation !== null && <Card title="Hepsi birlikte hareket ederse risk ne olur?">
         <TimeChart kind="line" label="Korelasyona göre yıllık risk" format={v => plain(v, 1)} height={200}
           points={LEVELS.map(level => { const risk = riskAtCorrelation(plan, weights, level, currency)!; return { label: plain(level, 1), value: risk * 100, tip: <><strong>{share(risk)}</strong>Korelasyon {plain(level, 1)}</> } })} />
-        <p className="field-hint">Yatayda sınıfların birlikte hareket etme derecesi, dikeyde yıllık risk (%). Bugünkü dağılımın ortalaması {plain(model.correlation, 2)}. Düşük olan her zaman daha az risk demektir.
+        <p className="field-hint">Yatayda sınıfların birlikte hareket etme derecesi, dikeyde yıllık risk (%). Bugünkü dağılımın ortalaması {plain(model.correlation, 2)}. 0,3’ün altı iyi dağılmış, 0,7’nin üstü neredeyse tek yatırım gibi davranır.
           {model.diversification !== null && ` Dağıtmanın katkısı ${plain(model.diversification, 2)}: 1 hiç yok, 1,3 ve üstü iyi.`}</p></Card>}
     </>}
     {!model && <Notice kind="error">Korelasyon tablosu kendi içinde tutarsız. “Varsayımlar”dan düzelt.</Notice>}
@@ -77,6 +78,24 @@ export default function RiskScreen() {
     </tbody></table></div></Card>}
     {editing && <RiskDialog plan={plan} missing={missing} onClose={() => setEditing(false)} />}
   </>
+}
+
+/** Dağılımı değiştirmeyi dener; hiçbir kayda dokunmaz. */
+function WeightCard({ plan, now, currency }: { plan: RiskPlan; now: RiskModel; currency: CurrencyRisk }) {
+  const start = () => Object.fromEntries(plan.classes.map(c => { const w = now.parts.find(p => p.name === c.name)?.weight ?? 0; return [c.name, w ? plain(w * 100, 1) : ''] }))
+  const [text, setText] = useState<Record<string, string>>(start)
+  const values = plan.classes.map(c => [c.name, text[c.name]?.trim() ? parseInput(text[c.name]!) : 0] as const), bad = values.some(([, v]) => v === null || v < 0)
+  const total = values.reduce((s, [, v]) => s + (v ?? 0), 0), next = bad || total <= 0 ? null : tryWeights(plan, new Map(values.map(([n, v]) => [n, v!])), currency)
+  const rows: Array<[string, string, string]> = next ? [
+    ['Yıllık risk', share(now.risk), share(next.risk)], ['Beklenen yıllık getiri', share(now.expected), share(next.expected)],
+    ['Kötü bir yılda kayıp', share(now.var95), share(next.var95)], ['Riskin karşılığı (Sharpe)', now.sharpe === null ? '–' : plain(now.sharpe, 2), next.sharpe === null ? '–' : plain(next.sharpe, 2)],
+  ] : []
+  return <Card title="Dağılımı değiştirsem ne olur?" action={<button className="btn btn-ghost btn-sm" onClick={() => setText(start())}>Bugünküne dön</button>}>
+    <div className="form-grid spaced">{plan.classes.map(c => <Field key={c.name} label={`${c.name}, %`}>{id => <NumberInput id={id} value={text[c.name] ?? ''} onChange={v => setText(t => ({ ...t, [c.name]: v }))} />}</Field>)}</div>
+    {next ? <div className="table-wrap"><table className="table"><thead><tr><th /><th className="n">Bugün</th><th className="n">Deneme</th></tr></thead>
+      <tbody>{rows.map(([label, a, b]) => <tr key={label}><td><strong>{label}</strong></td><td className="n">{a}</td><td className="n"><strong>{b}</strong></td></tr>)}</tbody></table></div> : <Notice kind="error">Yüzdeleri sıfır ya da üstü sayılarla yaz.</Notice>}
+    <p className="field-hint">{next && Math.abs(total - 100) > 0.5 ? `Yazdıklarının toplamı %${plain(total, 1)}; hesapta 100’e oranlanır. ` : ''}Yalnız denemedir, kayıtlarına dokunmaz.</p>
+  </Card>
 }
 
 function RiskDialog({ plan, missing, onClose }: { plan: RiskPlan; missing: string[]; onClose: () => void }) {

@@ -7,7 +7,7 @@ import { savePlan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
 import { goalProgress } from '../engine/goal'
 import { trCpi } from '../engine/market'
-import { classResults, tlShare, yearly } from '../engine/months'
+import { classResults, currencySplit, shiftMonth, yearly } from '../engine/months'
 import { yearPeriods } from '../engine/periods'
 import { rollingXirr } from '../engine/history'
 import { rollingYear } from '../engine/performance'
@@ -39,7 +39,8 @@ export default function AnalysisScreen() {
   if (!rated.length && !classes.length) return <><AnalysisHeader title="Analiz" /><Card><Empty title="Analiz için kayıt gerekiyor">Bir ay kapatınca ya da ürün alışı yazınca burası dolar.</Empty></Card></>
   const rolling = rollingYear(results), money = rollingXirr(results), end = results.findIndex(r => r.month === month)
   const seen = end < 0 ? results : results.slice(0, end + 1), last = seen.at(-1)
-  const groups = classResults(seen, accounts), tl = last ? tlShare(last, accounts) : null
+  const groups = classResults(seen, accounts), split = last ? currencySplit(last, accounts) : null
+  const from = last && cpi(shiftMonth(seen.find(r => r.month.startsWith(last.month.slice(0, 4)))!.month, -1)), to = last && cpi(last.month), prices = from && to ? to.value / from.value : null
   const goalPlan = plans.find(p => p.id === 'goal'), goal = goalPlan ? goalProgress(inUsd, goalPlan) : null
   const picked = classes.some(c => c.label === stock) ? stock! : classes[0]?.label
   const inClass = positions.filter(p => p.asset.assetClass === picked).toSorted((a, b) => b.value! - a.value!), classTotal = picked ? byClass.get(picked)! : 0
@@ -83,10 +84,12 @@ export default function AnalysisScreen() {
       </table></div></Card>
     </>}
     {last && groups.length > 0 && <Card title="Varlık sınıfları" action={<select className="select" style={{ width: 'auto' }} aria-label="Ay" value={last.month} onChange={e => setMonth(e.target.value)}>{results.toReversed().map(r => <option key={r.month} value={r.month}>{monthName(r.month)}</option>)}</select>}><div className="table-wrap"><table className="table">
-      <thead><tr><th>Sınıf</th><th className="n">Değer</th><th className="n">Pay</th><th className="n">Bu ay</th><th className="n">Yıl başından beri</th><th className="n">Oran</th></tr></thead>
+      <thead><tr><th>Sınıf</th><th className="n">Değer</th><th className="n">Pay</th><th className="n">Bu ay</th><th className="n">Yıl başından beri</th><th className="n">Oran</th><th className="n">Enflasyon düşünce</th></tr></thead>
       <tbody>{groups.map(g => <tr key={g.assetClass}><td><strong>{g.assetClass}</strong>{g.share === null && <small>Toplama girmez</small>}</td><td className="n"><Money value={g.close} /></td><td className="n">{g.share === null ? '–' : plain(g.share * 100, 1) + '%'}</td>
-        <td className="n"><Money value={g.month} signed /></td><td className="n"><Money value={g.year} signed /></td><td className="n"><Rate value={g.yearRate} /></td></tr>)}</tbody>
-    </table></div><p className="field-hint">{tl === null ? 'TL payını görmek için Ayarlar’da her hesabın TL payını yaz.' : `Portföyün %${plain(tl * 100, 1)} kadarı TL’ye bağlı.`}</p></Card>}
+        <td className="n"><Money value={g.month} signed /></td><td className="n"><Money value={g.year} signed /></td><td className="n"><Rate value={g.yearRate} /></td><td className="n"><Rate value={g.yearRate === null || prices === null ? null : (1 + g.yearRate) / prices - 1} /></td></tr>)}</tbody>
+    </table></div>
+      {split ? <ShareBars full={1} items={[['Dolar ve diğer döviz', split.foreign], ['TL', split.tl], ['Altın ve emtia', split.commodity]].map(([label, share]) => ({ label: label as string, share: Math.max(0, share as number), text: plain((share as number) * 100, 1) + '%' }))} /> : <p className="field-hint">TL, döviz ve emtia paylarını görmek için Ayarlar’da her hesabın TL payını yaz.</p>}
+      {prices === null && <p className="field-hint">{monthName(last.month)} enflasyonu henüz yayınlanmadığı için son sütun boş.</p>}</Card>}
     {classes.length > 0 && <Card title="Eldeki ürünlerin dağılımı"><ShareBars items={classes} /></Card>}
     {picked && inClass.length > 0 && <Card title="Sınıfın içindeki ürünler" action={<select className="select" style={{ width: 'auto' }} aria-label="Sınıf" value={picked} onChange={e => setStock(e.target.value)}>{classes.map(c => <option key={c.label}>{c.label}</option>)}</select>}>
       <ShareBars items={inClass.map(p => ({ label: p.asset.ticker, share: classTotal ? p.value! / classTotal : 0, text: `${plain(classTotal ? p.value! / classTotal * 100 : 0, 1)}% · ${amount(p.value!, unit)}` }))} /></Card>}

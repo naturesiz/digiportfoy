@@ -90,7 +90,7 @@ export function Matrix({ label, corner, columns, rows }: {
 }) {
   return <div className="table-wrap"><table className="matrix" aria-label={label}>
     <thead><tr><th scope="col">{corner}</th>{columns.map(c => <th key={c.text} scope="col" aria-current={c.current || undefined}>{c.text}</th>)}</tr></thead>
-    <tbody>{rows.map(r => <tr key={r.text}><th scope="row" aria-current={r.current || undefined}>{r.text}</th>{r.cells.map((c, i) => {
+    <tbody>{rows.map((r, k) => <tr key={k}><th scope="row" aria-current={r.current || undefined}>{r.text}</th>{r.cells.map((c, i) => {
       const t = Math.max(-1, Math.min(1, c.tone))
       return <td key={columns[i]!.text} className={r.current && columns[i]!.current ? 'current' : undefined}
         style={c.text === '–' ? undefined : { background: `color-mix(in srgb, var(--c-${t < 0 ? 'danger' : 'success'}) ${Math.round(6 + Math.abs(t) * 30)}%, var(--c-surface))` }}>{c.text}</td>

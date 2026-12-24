@@ -191,3 +191,10 @@ export function mergeBudget(file: BudgetData, now: BudgetData): BudgetMerge {
   const used = new Set([...now.budgetMonths.filter(m => !gone.months.has(m.month)).flatMap(m => m.lines.map(l => l.itemId)), ...now.budgetEntries.filter(e => !gone.entries.has(e.id)).map(e => e.itemId)])
   return { put: { budgetItems: items.put, budgetMonths: months.put, budgetEntries: entries.put }, remove: { budgetItems: items.remove.filter(i => !used.has(i)), budgetMonths: months.remove, budgetEntries: entries.remove }, kept }
 }
+
+export interface Trial { hours: number; hourly: number; bonus: number; allowance: number; expense: number }
+/** Saatle çalışılan bir ayın denemesi. `needed`, gideri ve istenen birikimi karşılamak için gereken saattir. */
+export function trialMonth(t: Trial) {
+  const income = t.hours * t.hourly + t.bonus + t.allowance, saving = income - t.expense
+  return { income, saving, rate: income > 0 ? saving / income : null, needed: t.hourly > 0 ? Math.max(0, (t.expense - t.bonus - t.allowance) / t.hourly) : null }
+}
