@@ -31,7 +31,7 @@ export default function SettingsScreen() {
       <div className="list-row"><span className="grow">Yedekten geri yükle</span><button className="btn btn-secondary btn-sm" onClick={() => setOpen('restore')}>Dosya seç</button></div>
     </div></Card>
     <SyncCard />
-    <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">Numbers aktarımı<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil.' : 'İki Numbers dosyandan hazırlanan tek dosya'}</span></span>
+    <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">Numbers aktarımı<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil.' : 'Numbers ve bütçe dosyalarından hazırlanan tek dosya'}</span></span>
       <button className="btn btn-primary btn-sm" disabled={demo} onClick={() => setOpen('transfer')}>Dosya aç</button></div>
       <div className="list-row"><span className="grow">CSV dosyasından içe aktar<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil; gerçek kayıtlar örnekle karışmasın.' : 'Aylık tablo, varlık listesi ya da işlemler'}</span></span>
       <button className="btn btn-secondary btn-sm" disabled={demo} onClick={() => setOpen('import')}>İçe aktar</button></div></div></Card>

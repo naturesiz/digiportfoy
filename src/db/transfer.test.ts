@@ -4,7 +4,7 @@ import Dexie from 'dexie'
 import { createBackup, openBackup } from './backup'
 import { db, PortfolioDB } from './db'
 import { demoData } from './demo'
-import { applyTransfer, clearAll, readAll, saveAccount, saveExpenses, saveMonth, saveTransaction } from './repo'
+import { applyBudget, applyTransfer, clearAll, readAll, saveAccount, saveExpenses, saveMonth, saveTransaction } from './repo'
 import { computeMonths, propertyIds } from '../engine/months'
 import { startRiskPlan } from '../engine/risk'
 import { compareTransfer, readTransfer } from '../engine/transfer'
@@ -37,6 +37,29 @@ it('aynı aktarım iki kez yüklenince kayıt çoğalmaz', async () => {
   await load(f)
   expect(await readAll()).toEqual(once)
   expect(once.transactions).toHaveLength(2)
+})
+it('aktarımdaki bütçe, Bütçe sayfasından açılan dosyayla çoğalmaz; elle düzeltilen kayıt kalır', async () => {
+  const budget = (day: string, amount: number) => {
+    const updatedAt = stamp(day)
+    return {
+      budgetItems: [{ id: 'butce:gider:uydurma', kind: 'expense' as const, name: 'Uydurma', currency: 'TRY' as const, source: null, order: 1, updatedAt }],
+      budgetMonths: [{ month: '2026-01', lines: [{ itemId: 'butce:gider:uydurma', amount: 90 }], updatedAt }],
+      budgetEntries: [1, 2].map(n => ({ id: `butce:kayit:${n}`, date: '2026-01-05', month: '2026-01', itemId: 'butce:gider:uydurma', amount: amount * n, note: '', updatedAt })),
+    }
+  }
+  const transfer = (day: string, amount: number) => applyTransfer(readTransfer(JSON.stringify({ ...file(day, [1], ['2026-01']), budget: budget(day, amount) })))
+  await applyBudget(budget('2026-03-09', 10))
+  await transfer('2026-03-10', 10)
+  const once = await readAll()
+  expect([once.budgetItems.length, once.budgetMonths.length, once.budgetEntries.map(e => e.amount)]).toEqual([1, 1, [10, 20]])
+  await applyBudget(budget('2026-03-10', 10))
+  expect(await readAll()).toEqual(once)
+  await db.budgetEntries.put({ ...once.budgetEntries[0]!, amount: 77, updatedAt: 1_770_000_000_123 })
+  await transfer('2026-05-10', 30)
+  expect((await readAll()).budgetEntries.map(e => e.amount)).toEqual([77, 60])
+  // Bütçesi olmayan aktarım eldeki bütçeye dokunmaz.
+  await load(file('2026-06-10', [1], ['2026-01']))
+  expect((await readAll()).budgetEntries).toHaveLength(2)
 })
 it('yeni aktarım eskisinin yerine geçer, elle yazılanlar ve düzeltilenler kalır', async () => {
   await load(file('2026-03-10', [1, 2], ['2026-01', '2026-02']))

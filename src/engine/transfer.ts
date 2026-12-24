@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema, isImportedBudget } from './budget'
 import { computeMonths, propertyIds } from './months'
 import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from './plans'
 import { computePositions } from './positions'
@@ -16,6 +17,8 @@ const fileSchema = z.object({
   app: z.literal('portfoy-aktarim'), format: z.literal(1), date: isoDate,
   accounts: z.array(accountSchema), assets: z.array(assetSchema), transactions: z.array(transactionSchema), months: z.array(monthSchema),
   plans: z.array(planSchema), loans: z.array(loanSchema), expenses: z.array(expenseMonthSchema).default([]),
+  /** Bütçe dosyasının Bütçe sayfasından açılmasıyla aynı kayıtlar; kimlikleri de aynıdır, iki yoldan gelen çoğalmaz. Yoksa eldeki bütçeye dokunulmaz. */
+  budget: z.object({ budgetItems: z.array(budgetItemSchema), budgetMonths: z.array(budgetMonthSchema), budgetEntries: z.array(budgetEntrySchema) }).optional(),
   /** Dosya hazırlanırken düzeltilen değerler; yüklemeden önce gösterilir. */
   notes: z.array(z.string().min(1).max(300)).max(50).default([]),
 })
@@ -49,7 +52,11 @@ export function readTransfer(text: string): TransferFile {
     return new Set(rows.map(keyOf)).size === rows.length && rows.every(r => r.updatedAt === stamp && imported(t, r))
   }) && file.transactions.every(t => accounts.has(t.accountId) && (!t.toAccountId || accounts.has(t.toAccountId)) && (!t.assetId || assets.has(t.assetId)))
     && file.months.every(m => m.rows.every(r => accounts.has(r.accountId)) && m.prices.every(p => assets.has(p.assetId)))
-  if (!sound) throw new Error('Aktarım dosyasındaki kayıtlar birbiriyle uyuşmuyor.')
+  const b = file.budget, items = new Set(b?.budgetItems.map(i => i.id)), unique = (keys: string[]) => new Set(keys).size === keys.length
+  const budgetSound = !b || unique(b.budgetItems.map(i => i.id)) && unique(b.budgetMonths.map(m => m.month)) && unique(b.budgetEntries.map(e => e.id))
+    && [...b.budgetItems, ...b.budgetEntries, ...b.budgetMonths].every(r => r.updatedAt === stamp && isImportedBudget(r))
+    && b.budgetEntries.every(e => items.has(e.itemId)) && b.budgetMonths.every(m => m.lines.every(l => items.has(l.itemId)))
+  if (!sound || !budgetSound) throw new Error('Aktarım dosyasındaki kayıtlar birbiriyle uyuşmuyor.')
   return file
 }
 

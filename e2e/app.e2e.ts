@@ -416,6 +416,11 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
       assets: [{ id: assetId, ticker: 'UYD', name: 'Uydurma', assetClass: 'ETF', currency: 'USD', price: 12, priceFx: 1, priceDate: day, updatedAt }],
       transactions: [{ id: 'numbers:islem:' + quantity, date: '2026-01-05', type: 'buy', accountId, toAccountId: null, assetId, quantity, price: 10, fee: 0, currency: 'USD', fx: 1, usdTry: 40, note: '', seq: 1, updatedAt }],
       months: [{ month: '2026-01', usdTry: 40, prices: [], salary: null, expenses: null, statedReturn: null, note: '', updatedAt, rows: [{ accountId, open: 1000, contribution: 0, withdrawal: 0, transfer: 0, close: 1100 }] }],
+      budget: {
+        budgetItems: [{ id: 'butce:gider:uydurma', name: 'Uydurma gider', kind: 'expense', currency: 'TRY', source: null, order: 1, updatedAt }],
+        budgetMonths: [{ month: '2026-01', lines: [{ itemId: 'butce:gider:uydurma', amount: 900 }], updatedAt }],
+        budgetEntries: [{ id: 'butce:kayit:1', date: '2026-01-05', month: '2026-01', itemId: 'butce:gider:uydurma', amount: 800, note: '', updatedAt }],
+      },
     })) }
   }
   for (const [day, quantity] of [['2026-03-10', 5], ['2026-04-10', 8]] as const) {
@@ -425,6 +430,7 @@ test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async (
     await d.getByLabel('Aktarım dosyası').setInputFiles(file(day, quantity))
     await expect(d.getByText('1 ay kapanışı')).toBeVisible()
     await expect(d.getByText('Uydurma düzeltme')).toBeVisible()
+    await expect(d.getByText('Bütçe: 1 kalem, 1 aylık plan, 1 kayıt. Aylar: Ocak 2026 – Ocak 2026')).toBeVisible()
     await expect(d.getByRole('row', { name: 'UYD 5 8' })).toHaveCount(quantity === 8 ? 1 : 0)
     await d.getByRole('button', { name: 'Yükle' }).click()
     await expect(d).toBeHidden()

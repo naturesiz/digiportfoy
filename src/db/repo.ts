@@ -68,14 +68,15 @@ export const deleteBudgetItem = (id: string) => db.transaction('rw', all(), asyn
   for (const m of await db.budgetMonths.toArray()) if (m.lines.some(l => l.itemId === id)) await db.budgetMonths.put({ ...m, lines: m.lines.filter(l => l.itemId !== id), updatedAt: Date.now() })
   await db.budgetItems.delete(id); await changed()
 })
-/** Excel bütçe dosyası: önceki dosyanın yerine geçer, elle yazılanlara dokunmaz. */
-export const applyBudget = (file: BudgetData) => db.transaction('rw', all(), async () => {
+async function putBudget(file: BudgetData) {
   const { put, remove, kept } = mergeBudget(file, { budgetItems: await db.budgetItems.toArray(), budgetMonths: await db.budgetMonths.toArray(), budgetEntries: await db.budgetEntries.toArray() })
   await db.budgetEntries.bulkDelete(remove.budgetEntries); await db.budgetMonths.bulkDelete(remove.budgetMonths); await db.budgetItems.bulkDelete(remove.budgetItems)
   await db.budgetItems.bulkPut(put.budgetItems.map(i => budgetItemSchema.parse(i))); await db.budgetMonths.bulkPut(put.budgetMonths.map(m => budgetMonthSchema.parse(m)))
-  await db.budgetEntries.bulkPut(put.budgetEntries.map(e => budgetEntrySchema.parse(e))); await changed()
+  await db.budgetEntries.bulkPut(put.budgetEntries.map(e => budgetEntrySchema.parse(e)))
   return kept
-})
+}
+/** Excel bütçe dosyası: önceki dosyanın yerine geçer, elle yazılanlara dokunmaz. */
+export const applyBudget = (file: BudgetData) => db.transaction('rw', all(), async () => { const kept = await putBudget(file); await changed(); return kept })
 
 /** Yeni varlık ya da hesap, işlemle birlikte yazılır; biri başarısızsa hiçbiri kalmaz. */
 export const saveTransaction = (t: Transaction, asset?: Asset, account?: Account) => db.transaction('rw', all(), async () => {
@@ -104,7 +105,7 @@ export async function applyImport(plan: ImportPlan) {
   })
 }
 
-/** Numbers aktarımı: öncekinin yerine geçer, elle yazılanlara dokunmaz. Eldeki kayıtlar işlemin içinde okunur. */
+/** Numbers ve bütçe aktarımı: öncekinin yerine geçer, elle yazılanlara dokunmaz. Eldeki kayıtlar işlemin içinde okunur. */
 export const applyTransfer = (file: TransferFile) => db.transaction('rw', all(), async () => {
   const { put, remove, kept } = planTransfer(file, await readAll())
   await db.transactions.bulkDelete(remove.transactions); await db.months.bulkDelete(remove.months); await db.loans.bulkDelete(remove.loans)
@@ -112,6 +113,7 @@ export const applyTransfer = (file: TransferFile) => db.transaction('rw', all(),
   await db.accounts.bulkPut(put.accounts); await db.assets.bulkPut(put.assets); await db.transactions.bulkPut(put.transactions)
   await db.months.bulkPut(put.months); await db.plans.bulkPut(put.plans); await db.loans.bulkPut(put.loans)
   await db.expenses.bulkDelete(remove.expenses); await db.expenses.bulkPut(put.expenses)
+  if (file.budget) await putBudget(file.budget)
   await changed()
   return kept
 })

@@ -5,6 +5,7 @@ import { Dialog, Field, Notice } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { applyTransfer } from '../db/repo'
 import { plain, signedUsd, usd } from '../engine/numbers'
+import { mergeBudget } from '../engine/budget'
 import { compareTransfer, planTransfer, readTransfer, type TransferComparison, type TransferFile } from '../engine/transfer'
 
 const NAMES = { months: 'ay kapanışı', transactions: 'işlem', accounts: 'hesap', assets: 'ürün', loans: 'kredi', plans: 'plan', expenses: 'aylık kart dökümü' } as const
@@ -17,14 +18,17 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
   const { error, busy, run } = useAction()
   const plan = file && planTransfer(file, data), difference = file && compareTransfer(file, data)
   const size = (o: Record<keyof typeof NAMES, unknown[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.length])) as Record<keyof typeof NAMES, number>
+  const budget = file?.budget && mergeBudget(file.budget, data), spans = [...file?.budget?.budgetMonths ?? [], ...file?.budget?.budgetEntries ?? []].map(m => m.month).sort()
+  const gone = budget ? Object.values(budget.remove).reduce((a, r) => a + r.length, 0) : 0
   const months = file?.months.map(m => m.month).sort() ?? []
   const old = plan ? count(size(plan.remove)) : '', kept = plan ? count(plan.kept) : ''
   return <Dialog title="Numbers aktarımı" onClose={onClose}>
-    <p className="muted">Numbers dosyalarından hazırlanan aktarım dosyasını seç. Yeni aktarım öncekinin yerine geçer; elle yazdığın kayıtlara dokunmaz.</p>
+    <p className="muted">Numbers ve bütçe dosyalarından hazırlanan aktarım dosyasını seç. Yeni aktarım öncekinin yerine geçer; elle yazdığın kayıtlara dokunmaz.</p>
     <Field label="Aktarım dosyası">{id => <input id={id} type="file" className="input" accept=".json,application/json" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { setFile(null); setFile(readTransfer(await f.text())) }) }} />}</Field>
     {file && plan && <div className="card card-flat">
       <strong>{dateName(file.date)} tarihli dosya</strong>
       <p>{count(size(plan.put)) || 'Yazılacak yeni kayıt yok'}{months.length > 0 && `. Aylar: ${monthName(months[0]!)} – ${monthName(months.at(-1)!)}`}</p>
+      {budget && <p>Bütçe: {plain(budget.put.budgetItems.length)} kalem, {plain(budget.put.budgetMonths.length)} aylık plan, {plain(budget.put.budgetEntries.length)} kayıt{spans.length > 0 && `. Aylar: ${monthName(spans[0]!)} – ${monthName(spans.at(-1)!)}`}{gone > 0 && `. Yeni dosyada olmayan ${plain(gone)} eski bütçe kaydı silinir`}{budget.kept > 0 && `. Elle değiştirdiğin ${plain(budget.kept)} bütçe kaydı kalır`}</p>}
       {old && <p>Yeni dosyada olmadığı için silinecek eski aktarım kayıtları: {old}.</p>}
       {kept && <p>Elle yazdığın ya da düzelttiğin için olduğu gibi kalacak: {kept}.</p>}
       {file.notes.length > 0 && <><p>Dosya hazırlanırken düzeltilenler:</p><ul>{file.notes.map(n => <li key={n}>{n}</li>)}</ul></>}
@@ -32,7 +36,7 @@ export function TransferDialog({ onClose }: { onClose: () => void }) {
     {difference && <Differences difference={difference} />}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button>
-      <button className="btn btn-primary" disabled={busy || !file} onClick={() => run(async () => { await applyTransfer(file!); toast('Numbers kayıtları yüklendi'); onClose() })}>Yükle</button></div>
+      <button className="btn btn-primary" disabled={busy || !file} onClick={() => run(async () => { await applyTransfer(file!); toast(file!.budget ? 'Numbers ve bütçe kayıtları yüklendi' : 'Numbers kayıtları yüklendi'); onClose() })}>Yükle</button></div>
   </Dialog>
 }
 

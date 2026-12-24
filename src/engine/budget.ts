@@ -186,7 +186,8 @@ export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string
   }
 }
 
-const imported = (r: { updatedAt: number; id?: string }) => r.updatedAt > 0 && r.updatedAt % DAY === 0 && (r.id === undefined || r.id.startsWith(PREFIX))
+/** Bütçe dosyasından gelmiş ve sonradan değiştirilmemiş kayıt. */
+export const isImportedBudget = (r: { updatedAt: number; id?: string }) => r.updatedAt > 0 && r.updatedAt % DAY === 0 && (r.id === undefined || r.id.startsWith(PREFIX))
 export interface BudgetMerge { put: BudgetData; remove: { budgetItems: string[]; budgetMonths: string[]; budgetEntries: string[] }; kept: number }
 /** Yeni dosya öncekinin yerine geçer; elle yazılan ve düzeltilen kayıtlar kalır. */
 export function mergeBudget(file: BudgetData, now: BudgetData): BudgetMerge {
@@ -200,9 +201,9 @@ export function mergeBudget(file: BudgetData, now: BudgetData): BudgetMerge {
   const same = new Map<string, string>()
   for (const item of file.budgetItems) { const twin = now.budgetItems.find(i => !i.id.startsWith(PREFIX) && i.kind === item.kind && slug(i.name) === slug(item.name)); if (twin) same.set(item.id, twin.id) }
   const to = (id: string) => same.get(id) ?? id
-  const items = split(file.budgetItems.filter(i => !same.has(i.id)), now.budgetItems, i => i.id, i => !imported(i))
-  const months = split(file.budgetMonths.map(m => ({ ...m, lines: m.lines.map(l => ({ ...l, itemId: to(l.itemId) })) })), now.budgetMonths, m => m.month, m => !imported({ updatedAt: m.updatedAt }))
-  const entries = split(file.budgetEntries.map(e => ({ ...e, itemId: to(e.itemId) })), now.budgetEntries, e => e.id, e => !imported(e))
+  const items = split(file.budgetItems.filter(i => !same.has(i.id)), now.budgetItems, i => i.id, i => !isImportedBudget(i))
+  const months = split(file.budgetMonths.map(m => ({ ...m, lines: m.lines.map(l => ({ ...l, itemId: to(l.itemId) })) })), now.budgetMonths, m => m.month, m => !isImportedBudget({ updatedAt: m.updatedAt }))
+  const entries = split(file.budgetEntries.map(e => ({ ...e, itemId: to(e.itemId) })), now.budgetEntries, e => e.id, e => !isImportedBudget(e))
   const gone = { months: new Set(months.remove), entries: new Set(entries.remove) }
   const used = new Set([...now.budgetMonths.filter(m => !gone.months.has(m.month)).flatMap(m => m.lines.map(l => l.itemId)), ...now.budgetEntries.filter(e => !gone.entries.has(e.id)).map(e => e.itemId)])
   return { put: { budgetItems: items.put, budgetMonths: months.put, budgetEntries: entries.put }, remove: { budgetItems: items.remove.filter(i => !used.has(i)), budgetMonths: months.remove, budgetEntries: entries.remove }, kept }
