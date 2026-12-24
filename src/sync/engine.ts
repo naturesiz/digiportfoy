@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { db, type Link } from '../db/db'
+import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema } from '../engine/budget'
 import { expenseMonthSchema, loanSchema, planSchema } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema } from '../engine/types'
 import { deriveKeys, newCode, open, recordId, seal, type Keys } from './keys'
@@ -9,15 +10,16 @@ import { MissingError, type Sealed, type Transport } from './transport'
  * Cihazdaki kayıtlarla son eşitlenen hâlleri (`syncBase`) karşılaştırır; farkı gönderir.
  * Böylece kaydı hangi ekranın yazdığının ya da sildiğinin önemi kalmaz.
  */
-const KINDS = ['accounts', 'assets', 'transactions', 'months', 'plans', 'loans', 'expenses', 'settings'] as const
+const KINDS = ['accounts', 'assets', 'transactions', 'months', 'plans', 'loans', 'expenses', 'budgetItems', 'budgetMonths', 'budgetEntries', 'settings'] as const
 type Kind = (typeof KINDS)[number]
 const SCHEMAS = {
   accounts: accountSchema, assets: assetSchema, transactions: transactionSchema, months: monthSchema,
   plans: planSchema, loans: loanSchema, expenses: expenseMonthSchema,
+  budgetItems: budgetItemSchema, budgetMonths: budgetMonthSchema, budgetEntries: budgetEntrySchema,
   settings: z.object({ key: z.literal('usdTry'), value: z.number().finite().positive() }),
 } satisfies Record<Kind, z.ZodType>
-const tables = { accounts: db.accounts, assets: db.assets, transactions: db.transactions, months: db.months, plans: db.plans, loans: db.loans, expenses: db.expenses, settings: db.meta }
-const scope = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.meta, db.sync, db.syncBase, db.replaced]
+const tables = { accounts: db.accounts, assets: db.assets, transactions: db.transactions, months: db.months, plans: db.plans, loans: db.loans, expenses: db.expenses, budgetItems: db.budgetItems, budgetMonths: db.budgetMonths, budgetEntries: db.budgetEntries, settings: db.meta }
+const scope = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.budgetItems, db.budgetMonths, db.budgetEntries, db.meta, db.sync, db.syncBase, db.replaced]
 const FORMAT = 1
 const BATCH = 200
 /** Sunucu tek istekte 4 MB kabul eder. */
@@ -41,6 +43,9 @@ async function readLocal() {
   for (const x of await db.plans.toArray()) local.set('plans:' + x.id, stable(x))
   for (const x of await db.loans.toArray()) local.set('loans:' + x.id, stable(x))
   for (const x of await db.expenses.toArray()) local.set('expenses:' + x.month, stable(x))
+  for (const x of await db.budgetItems.toArray()) local.set('budgetItems:' + x.id, stable(x))
+  for (const x of await db.budgetMonths.toArray()) local.set('budgetMonths:' + x.month, stable(x))
+  for (const x of await db.budgetEntries.toArray()) local.set('budgetEntries:' + x.id, stable(x))
   const rate = await db.meta.get('usdTry')
   if (rate) local.set('settings:usdTry', stable(rate))
   return local
@@ -51,7 +56,7 @@ async function put(key: string, json: string) {
   await (tables[split(key)[0]] as { put(value: unknown): PromiseLike<unknown> }).put(parseRecord(key, json))
 }
 
-/** Gönderilmemiş değişiklikler; silinen kayıt `json: null` olur. Hesap ve ürünler, onları kullanan kayıtlardan önce gelir. */
+/** Gönderilmemiş değişiklikler; silinen kayıt `json: null` olur. Hesap, ürün ve bütçe kalemleri, onları kullanan kayıtlardan önce gelir. */
 export async function pending(): Promise<Entry[]> {
   const [local, base] = await db.transaction('r', scope(), async () => [await readLocal(), await readBase()] as const)
   const entries: Entry[] = []
@@ -101,7 +106,8 @@ async function merge(entries: Entry[]) {
       } else if (kind === 'months') {
         const m = JSON.parse(json) as { rows: Array<{ accountId: string }>; prices: Array<{ assetId: string }> }
         m.rows.forEach(r => keys.add('accounts:' + r.accountId)); m.prices.forEach(p => keys.add('assets:' + p.assetId))
-      }
+      } else if (kind === 'budgetEntries') keys.add('budgetItems:' + (JSON.parse(json) as { itemId: string }).itemId)
+      else if (kind === 'budgetMonths') (JSON.parse(json) as { lines: Array<{ itemId: string }> }).lines.forEach(l => keys.add('budgetItems:' + l.itemId))
     }
     return keys
   }

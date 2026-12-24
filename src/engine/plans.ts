@@ -66,7 +66,10 @@ export const simulationPlanSchema = z.object({
   updatedAt: num,
 })
 
-export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema, goalPlanSchema, simulationPlanSchema])
+/** Bütçe ayarı: ayın bu gününden sonra gelen gelir gelecek ayındır; null ise geldiği ayın. */
+export const budgetPlanSchema = z.object({ id: z.literal('budget'), lateDay: z.number().int().min(1).max(31).nullable(), updatedAt: num })
+
+export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema, goalPlanSchema, simulationPlanSchema, budgetPlanSchema])
 
 export const loanSchema = z.object({
   id: z.string().min(1).max(200), name: z.string().min(1).max(200),

@@ -236,7 +236,24 @@
 .matrix td { padding: var(--space-2) var(--space-1); min-width: 52px; text-align: center; border-radius: var(--radius-xs); color: var(--c-text); white-space: nowrap; }
 @media (max-width: 600px) { .matrix { font-size: var(--text-xs); border-spacing: 1px; } .matrix thead th:first-child { max-width: 72px; } .matrix td { min-width: 44px; } }
 .matrix td.current { outline: 2px solid var(--c-text); outline-offset: -2px; font-weight: var(--weight-semibold); }
-.card > .controls { margin-top: var(--space-3); }
+.card > .budget-line { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--c-border); font-size: var(--text-sm); }
+.budget-line:last-of-type { border-bottom: 0; }
+.budget-line > :nth-child(even) { text-align: right; }
+.budget-line > .budget-bar { grid-column: 1 / -1; position: relative; height: 8px; margin: 4px 0; border-radius: var(--radius-pill); background: var(--c-surface-3); }
+.budget-line > .budget-bar ~ span:nth-child(4) { text-align: left; }
+.budget-line > .budget-bar ~ span:nth-child(5) { text-align: right; }
+.budget-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c-info); }
+.budget-bar i.over { background: var(--c-danger); }
+.budget-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--c-text-2); }
+.entry-row { width: calc(100% + 2 * var(--space-3)); background: none; border: 0 solid var(--c-border); border-bottom-width: 1px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.plain-set { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
+.plain-set legend { padding: 0 0 var(--space-2); }
+.plain-set > .btn { align-self: flex-start; }
+.item-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto var(--touch); gap: var(--space-2); align-items: center; }
+.item-row > .icon-btn { grid-column: -2; }
+@media (max-width: 600px) { .item-row { grid-template-columns: minmax(0, 1fr) 64px var(--touch); } .item-row > select:nth-of-type(2) { grid-row: 2; grid-column: 1 / 3; } .item-row > .icon-btn { grid-row: 1; } }
+.link-btn { border: 0; padding: 0; background: none; font: inherit; color: var(--c-text-2); text-decoration: underline; cursor: pointer; }
+.controls { margin-top: var(--space-3); }
 .card > .field-hint { margin-top: var(--space-2); }
 .option { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-align: left; font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent; }
 .option[aria-pressed='true'] { border-color: var(--c-ink); }

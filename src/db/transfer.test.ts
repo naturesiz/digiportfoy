@@ -112,6 +112,19 @@ it('sonradan eklenen mülk kâr sayılmaz', async () => {
   expect(last.result).toBe(0)
 })
 
+it('sürüm 2 veritabanındaki plan, kredi ve harcamalar bütçe tabloları eklenince yerinde durur', async () => {
+  const demo = demoData('2026-06'), name = 'onceki-surum', old = new Dexie(name)
+  old.version(1).stores({ accounts: 'id', assets: 'id', transactions: 'id, date, assetId, accountId', months: 'month', meta: 'key', sync: 'id', syncBase: 'key', replaced: '++id' })
+  old.version(2).stores({ plans: 'id', loans: 'id', expenses: 'month' })
+  for (const t of ['accounts', 'months', 'transactions', 'plans', 'loans', 'expenses'] as const) await old.table(t).bulkAdd(demo[t] as object[])
+  await old.table('sync').add({ id: 'link', code: 'K', vault: 'v', cursor: 9 })
+  old.close()
+  const now = new PortfolioDB(name), sorted = <T extends object>(rows: T[]) => rows.map(r => JSON.stringify(r)).sort()
+  for (const t of ['accounts', 'months', 'transactions', 'plans', 'loans', 'expenses'] as const) expect(sorted(await now.table(t).toArray() as object[])).toEqual(sorted(demo[t] as object[]))
+  expect((await now.sync.get('link'))?.cursor).toBe(9)
+  expect(await now.budgetItems.count() + await now.budgetEntries.count()).toBe(0)
+  now.close()
+})
 it('sürüm 1 veritabanındaki kayıtlar ve eşitleme bağı yeni sürümde yerinde durur', async () => {
   const demo = demoData('2026-06'), name = 'eski-surum'
   const old = new Dexie(name)
@@ -129,8 +142,8 @@ it('sürüm 1 veritabanındaki kayıtlar ve eşitleme bağı yeni sürümde yeri
   now.close()
 })
 it('yeni kayıt türleri olmayan eski yedek açılır', async () => {
-  const { plans: _p, loans: _l, expenses: _e, ...old } = demoData('2026-06')
+  const { plans: _p, loans: _l, expenses: _e, budgetItems: _i, budgetMonths: _m, budgetEntries: _b, ...old } = demoData('2026-06')
   const { data } = await openBackup(await createBackup(old as never, 'uzun-bir-parola'), 'uzun-bir-parola')
-  expect(data).toEqual({ ...old, plans: [], loans: [], expenses: [] })
+  expect(data).toEqual({ ...old, plans: [], loans: [], expenses: [], budgetItems: [], budgetMonths: [], budgetEntries: [] })
 })
 afterAll(() => db.close())

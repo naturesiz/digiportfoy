@@ -1,10 +1,11 @@
 import { db } from './db'
 import type { ImportPlan } from '../engine/importer'
+import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema, mergeBudget, type BudgetData, type BudgetEntry, type BudgetItem, type BudgetMonth } from '../engine/budget'
 import { planTransfer, type TransferFile } from '../engine/transfer'
 import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from '../engine/types'
 
-const all = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.meta]
+const all = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.budgetItems, db.budgetMonths, db.budgetEntries, db.meta]
 const changed = () => db.meta.put({ key: 'changedAt', value: Date.now() })
 
 export async function readAll() {
@@ -12,6 +13,7 @@ export async function readAll() {
     accounts: await db.accounts.toArray(), assets: await db.assets.toArray(),
     transactions: await db.transactions.toArray(), months: await db.months.toArray(),
     plans: await db.plans.toArray(), loans: await db.loans.toArray(), expenses: await db.expenses.toArray(),
+    budgetItems: await db.budgetItems.toArray(), budgetMonths: await db.budgetMonths.toArray(), budgetEntries: await db.budgetEntries.toArray(),
   }))
 }
 export type Data = Awaited<ReturnType<typeof readAll>>
@@ -44,6 +46,30 @@ export const saveExpenses = (months: ExpenseMonth[]) => db.transaction('rw', all
   await db.expenses.bulkPut(months.map(m => expenseMonthSchema.parse(m))); await changed()
 })
 export const deleteExpenses = () => db.transaction('rw', all(), async () => { await db.expenses.clear(); await changed() })
+
+/** Bir ayın planı ve o sırada eklenen ya da değişen kalemler birlikte yazılır. */
+export const saveBudget = (months: BudgetMonth[], items: BudgetItem[] = []) => db.transaction('rw', all(), async () => {
+  await db.budgetItems.bulkPut(items.map(i => budgetItemSchema.parse(i))); await db.budgetMonths.bulkPut(months.map(m => budgetMonthSchema.parse(m))); await changed()
+})
+export const saveBudgetEntry = (e: BudgetEntry) => db.transaction('rw', all(), async () => {
+  if (!await db.budgetItems.get(e.itemId)) throw new Error('Bu bütçe kalemi silinmiş.')
+  await db.budgetEntries.put(budgetEntrySchema.parse(e)); await changed()
+})
+export const deleteBudgetEntry = (id: string) => db.transaction('rw', all(), async () => { await db.budgetEntries.delete(id); await changed() })
+/** Kaydı olan kalem silinmez; yalnız planda duruyorsa planlardan da çıkar. */
+export const deleteBudgetItem = (id: string) => db.transaction('rw', all(), async () => {
+  if (await db.budgetEntries.filter(e => e.itemId === id).count()) throw new Error('Bu kalemde kayıt var. Önce kayıtlarını sil ya da başka kaleme taşı.')
+  for (const m of await db.budgetMonths.toArray()) if (m.lines.some(l => l.itemId === id)) await db.budgetMonths.put({ ...m, lines: m.lines.filter(l => l.itemId !== id), updatedAt: Date.now() })
+  await db.budgetItems.delete(id); await changed()
+})
+/** Excel bütçe dosyası: önceki dosyanın yerine geçer, elle yazılanlara dokunmaz. */
+export const applyBudget = (file: BudgetData) => db.transaction('rw', all(), async () => {
+  const { put, remove, kept } = mergeBudget(file, { budgetItems: await db.budgetItems.toArray(), budgetMonths: await db.budgetMonths.toArray(), budgetEntries: await db.budgetEntries.toArray() })
+  await db.budgetEntries.bulkDelete(remove.budgetEntries); await db.budgetMonths.bulkDelete(remove.budgetMonths); await db.budgetItems.bulkDelete(remove.budgetItems)
+  await db.budgetItems.bulkPut(put.budgetItems.map(i => budgetItemSchema.parse(i))); await db.budgetMonths.bulkPut(put.budgetMonths.map(m => budgetMonthSchema.parse(m)))
+  await db.budgetEntries.bulkPut(put.budgetEntries.map(e => budgetEntrySchema.parse(e))); await changed()
+  return kept
+})
 
 /** Yeni varlık ya da hesap, işlemle birlikte yazılır; biri başarısızsa hiçbiri kalmaz. */
 export const saveTransaction = (t: Transaction, asset?: Asset, account?: Account) => db.transaction('rw', all(), async () => {
@@ -92,6 +118,7 @@ export async function replaceAll(data: Data, meta: Record<string, unknown> = {})
     await db.accounts.bulkAdd(data.accounts); await db.assets.bulkAdd(data.assets)
     await db.transactions.bulkAdd(data.transactions); await db.months.bulkAdd(data.months)
     await db.plans.bulkAdd(data.plans); await db.loans.bulkAdd(data.loans); await db.expenses.bulkAdd(data.expenses)
+    await db.budgetItems.bulkAdd(data.budgetItems); await db.budgetMonths.bulkAdd(data.budgetMonths); await db.budgetEntries.bulkAdd(data.budgetEntries)
     if (theme) await db.meta.put(theme)
     for (const [key, value] of Object.entries(meta)) await db.meta.put({ key, value })
   })
@@ -99,6 +126,6 @@ export async function replaceAll(data: Data, meta: Record<string, unknown> = {})
 /** Yalnız bu cihazı boşaltır: önce eşitleme bağlantısı kesilir ki silme diğer cihazlara geçmesin. */
 export const clearAll = () => db.transaction('rw', [...all(), db.sync, db.syncBase, db.replaced], async () => {
   await db.sync.clear(); await db.syncBase.clear(); await db.replaced.clear()
-  await replaceAll({ accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [], expenses: [] })
+  await replaceAll({ accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [], expenses: [], budgetItems: [], budgetMonths: [], budgetEntries: [] })
 })
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })

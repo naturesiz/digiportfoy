@@ -19,6 +19,12 @@ export interface LoanResult {
   realTl: LoanCost | null
 }
 
+/** Ayın taksiti, TL; o ay taksit yoksa 0. */
+export function instalmentAt(loan: Loan, month: string) {
+  const n = monthsBetween(loan.month, month)
+  return n >= 1 && n <= loan.months && (!loan.closed || month <= loan.closed) ? payment(loan.principal, loan.monthlyRate, loan.months) : 0
+}
+
 export interface LoanMarket { rates: Readonly<Record<string, MonthRate>>; usdTry: number | null; usCpi: CpiLookup; trCpi: CpiLookup }
 
 export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket): LoanResult {

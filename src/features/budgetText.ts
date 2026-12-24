@@ -1,0 +1,11 @@
+import type { BudgetItem, BudgetKind } from '../engine/budget'
+
+export const KINDS: Record<BudgetKind, string> = { income: 'Gelir', expense: 'Gider', saving: 'Birikim' }
+export const sign = (item: Pick<BudgetItem, 'currency'>) => item.currency === 'TRY' ? '₺' : '$'
+
+/** Yeni kullanıcı için hazır kalemler; adları sonradan değiştirilebilir. */
+const STARTERS: Array<[BudgetKind, string, BudgetItem['source']]> = [
+  ['income', 'Maaş', null], ['income', 'İkramiye ve prim', null], ['expense', 'Kredi kartı', 'card'], ['expense', 'Kredi taksiti', 'loan'], ['expense', 'Konut ve aidat', null], ['expense', 'Faturalar', null],
+  ['expense', 'Okul', null], ['expense', 'Nakit', null], ['expense', 'Diğer', null], ['saving', 'Yatırım', null], ['saving', 'Emeklilik', null],
+]
+export const starterItems = (): BudgetItem[] => STARTERS.map(([kind, name, source], order) => ({ id: crypto.randomUUID(), name, kind, currency: 'TRY', source, order, updatedAt: Date.now() }))

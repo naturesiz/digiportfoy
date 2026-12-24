@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { monthName, useData, useShow } from '../app/data'
+import { amount, monthName, useData, useShow } from '../app/data'
 import { Card, Money } from '../components/ui'
 import { usCpi } from '../engine/cpi'
 import { expenseMonths, hasSpending } from '../engine/expenses'
@@ -13,6 +13,7 @@ import { plain } from '../engine/numbers'
 import { retirement } from '../engine/retirement'
 import { classWeights, liraWeights, riskModel, startRiskPlan } from '../engine/risk'
 import { monthlyScores } from '../engine/score'
+import { useBudget } from './useBudget'
 
 /** Her plan ekranının tek satırlık sonucu; yazılmamışsa oraya götürür. */
 export function PlansCard() {
@@ -28,11 +29,13 @@ export function PlansCard() {
   const score = monthlyScores(results).at(-1)
   const weights = classWeights(last, accounts)
   const model = riskModel(at('risk') ?? startRiskPlan(), weights, { risk: usdTryVolatility, share: liraWeights(last, accounts, weights) })
+  const { filled, view } = useBudget(), budgetMonth = filled.includes(month) ? month : filled.findLast(m => m < month), budget = budgetMonth ? view([budgetMonth]) : null
   const rows: Array<[string, string, ReactNode, string]> = [
     ['Hedef', '', goal ? goal.lead === 0 ? 'Planda' : `${Math.abs(goal.lead)} ay ${goal.lead > 0 ? 'önde' : 'geride'}` : null, goal ? goal.missing > 0 ? `Yıl sonu hedefine ${show(goal.missing)} kaldı` : 'Yıl sonu hedefine ulaştın' : 'Yıllık getiri ve birikim hedefini yaz'],
     ['Emeklilik', '/emeklilik', retire ? ratio == null ? 'Para gerekmiyor' : ratio >= 1 ? 'Para yetiyor' : `%${plain(Math.floor(ratio * 100), 0)} hazır` : null, retire ? `${monthName(retire.retireAt)}, ayda ${show(retire.monthlySpend)} için` : 'Ne zaman ve ayda ne kadarla emekli olmak istediğini yaz'],
     ['Ev', '/ev', house ? !home?.first ? 'Koşullar tutmuyor' : home.first.index === 0 ? 'Bugün alınabilir' : monthName(home.first.month) : null, house ? `${show(house.homeValue)} değerinde ev, peşinat ${show(house.downPayment)}` : 'Evin fiyatını, peşinatı ve krediyi yaz'],
     ['Kredi', '/kredi', loans.length ? debt > 0.5 ? <Money value={unit === 'TRY' ? debt : usdTry ? debt / usdTry : null} /> : 'Borç yok' : null, loans.length ? debt > 0.5 ? 'Kalan borç' : `${loans.length} kredi kapandı` : 'Kredinin tutarını, faizini ve vadesini ekle'],
+    ['Bütçe', '/butce', budget ? budget.plan.expense > 0 ? `%${plain(budget.actual.expense / budget.plan.expense * 100, 0)} harcandı` : <Money value={budget.actual.expense} /> : null, budget ? `${monthName(budgetMonth!)}; gider ${amount(budget.actual.expense, unit)}, plan ${amount(budget.plan.expense, unit)}` : 'Aylık planını yaz ya da Excel bütçe dosyanı aç'],
     ['Harcama', '/harcama', spent ? <Money value={unit === 'TRY' ? spent.tl : spentRate ? spent.tl / spentRate : null} /> : null, spent ? `Kartlardan, ${monthName(spent.month)}` : 'Kart dökümünü yükle'],
     ['Risk', '/risk', model && 'risk' in model ? `%${plain(model.risk * 100, 1)}` : null, model && 'risk' in model ? `Yıllık; kötü bir yılda ${show(Math.max(0, model.var95) * last.close)} kayıp` : 'Eksik varsayımları yaz'],
     ['Skor', '/skor', score ? plain(score.score, 1) + ' / 10' : null, score ? `${score.label}, ${monthName(score.month)}` : 'Ay kapanışında maaş ve gideri yaz'],

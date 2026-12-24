@@ -1,4 +1,5 @@
 import { shiftMonth } from '../engine/months'
+import type { BudgetEntry, BudgetItem, BudgetMonth } from '../engine/budget'
 import type { ExpenseMonth, Loan, Plan } from '../engine/plans'
 import { startRiskPlan } from '../engine/risk'
 import type { Data } from './repo'
@@ -82,5 +83,16 @@ export function demoData(currentMonth: string): Data {
       { date: month + '-25', text: 'ODEME SUBE KODU', amount: -70000, category: null, card: null, holder: null, installment: null, kind: 'payment' as const },
     ],
   }))
-  return { accounts, assets, transactions, months, plans, loans, expenses }
+  const items: Array<[string, string, BudgetItem['kind'], BudgetItem['source'], number]> = [
+    ['maas', 'Maaş', 'income', null, 205000], ['prim', 'Prim', 'income', null, 0], ['kart', 'Kredi kartı', 'expense', 'card', 74000], ['taksit', 'Kredi taksiti', 'expense', 'loan', 28000],
+    ['konut', 'Konut ve aidat', 'expense', null, 32000], ['nakit', 'Nakit', 'expense', null, 9000], ['yatirim', 'Yatırım', 'saving', null, 50000], ['emeklilik', 'Emeklilik', 'saving', null, 12000],
+  ]
+  const budgetItems: BudgetItem[] = items.map(([id, name, kind, source], order) => ({ id: 'ornek-' + id, name, kind, source, order, currency: 'TRY', updatedAt: now }))
+  const all = [...rates.map((_, i) => shiftMonth(first, i)), currentMonth], recent = all.slice(-12)
+  const budgetMonths: BudgetMonth[] = recent.map((month, i) => ({ month, updatedAt: now, lines: items.flatMap(([id, , , , amount]) => { const v = id === 'prim' ? i % 4 === 1 ? 40000 : 0 : amount; return v ? [{ itemId: 'ornek-' + id, amount: v }] : [] }) }))
+  const budgetEntries: BudgetEntry[] = recent.flatMap((month, i) => items.filter(x => !x[3]).flatMap(([id, , , , amount], k) => {
+    const v = id === 'prim' ? i % 4 === 1 ? 40000 : 0 : Math.round(amount * (1 + ((i * 5 + k * 3) % 7 - 3) / 40))
+    return v ? [{ id: `ornek-${id}-${month}`, date: `${month}-${String(2 + k * 2).padStart(2, '0')}`, month, itemId: 'ornek-' + id, amount: v, note: '', updatedAt: now }] : []
+  }))
+  return { accounts, assets, transactions, months, plans, loans, expenses, budgetItems, budgetMonths, budgetEntries }
 }

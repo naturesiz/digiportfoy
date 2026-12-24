@@ -18,7 +18,7 @@ test('ekranlar taşmadan açılır, hata vermez', async ({ page }, info) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true })
   }
-  for (const name of ['Skor', 'Risk', 'Emeklilik', 'Simülasyon', 'Ev', 'Kredi', 'Harcama']) {
+  for (const name of ['Bütçe', 'Skor', 'Risk', 'Emeklilik', 'Simülasyon', 'Ev', 'Kredi', 'Harcama']) {
     await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
     await expect(page.locator('.empty')).toHaveCount(0)
@@ -161,7 +161,7 @@ test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({
   await expect(page.locator('.hero')).toHaveText(/ \$$/)
   await page.getByRole('button', { name: 'TL', exact: true }).click()
   await expect(page.locator('.hero')).toHaveText(/ ₺$/)
-  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
+  const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/butce', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/harcama']
   for (const [button, other] of [['TL', /\d \$/], ['Dolar', /\d ₺/]] as const) {
     await page.goto('/#/')
     await page.getByRole('button', { name: button, exact: true }).click()
@@ -200,6 +200,40 @@ test('kapanışta fiyatlar ve kur hazır gelir, ürünlerden değer alınır', a
   await expect(page.getByLabel('UYD ay sonu fiyatı')).toHaveValue('840')
   await page.getByRole('button', { name: 'Kasa, ürünlerden gelen değeri yaz' }).click()
   await expect(page.getByLabel('Kasa ay sonu değeri')).toHaveValue('200')
+})
+
+test('bütçe: kayıt eklenir, plan yazılır, kapanışa taşınır', async ({ page }) => {
+  await page.goto('/#/analiz/butce')
+  await page.getByRole('button', { name: 'Hazır kalemlerle başla' }).click()
+  await page.getByRole('button', { name: 'TL', exact: true }).filter({ visible: true }).click()
+  const d = page.getByRole('dialog'), month = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }).slice(0, 7)
+  await page.getByRole('button', { name: /planı$/ }).click()
+  await d.getByLabel('Maaş').fill('100.000')
+  await d.getByLabel('Faturalar').fill('4.000')
+  await d.getByLabel('Yatırım').fill('30.000')
+  await expect(d.getByText('66.000')).toBeVisible()
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  for (const [item, value] of [['Maaş', '100.000'], ['Faturalar', '4.500']] as const) {
+    await page.getByRole('button', { name: 'Kayıt ekle' }).click()
+    await d.getByLabel('Kalem').selectOption({ label: item })
+    await d.getByLabel('Tutar').fill(value)
+    await d.getByRole('button', { name: 'Kaydet' }).click()
+    await expect(d).toBeHidden()
+  }
+  await expect(page.getByText('500 ₺ aşıldı')).toBeVisible()
+  await expect(page.getByText(/Gelirin %96 kadarı harcanmadı/)).toBeVisible()
+  await page.getByRole('button', { name: /^Faturalar/ }).click()
+  await d.getByRole('button', { name: 'Sil', exact: true }).click()
+  await expect(page.getByText('4.000 ₺ kaldı')).toBeVisible()
+  await page.goto('/#/islemler')
+  await page.getByRole('button', { name: 'Yeni işlem' }).click()
+  await d.getByLabel('Tarih').fill('2025-01-10'); await d.getByLabel('Kod').fill('UYD'); await d.getByLabel('Yeni hesabın adı').fill('Kasa')
+  await d.getByLabel('Adet').fill('1'); await d.getByLabel('Birim fiyat').fill('1'); await d.getByLabel('O günkü USD/TL kuru').fill('40')
+  await d.getByRole('button', { name: 'Kaydet' }).click()
+  await page.goto('/#/kapanis/' + month)
+  await page.getByRole('button', { name: /^Bütçedeki .* tutarını yaz$/ }).first().click()
+  await expect(page.getByLabel('Maaş')).not.toHaveValue('')
+  await expect(page.getByText('Bütçeyle aynı.')).toBeVisible()
 })
 
 test('internetsiz açılır', async ({ page, context }) => {

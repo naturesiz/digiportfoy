@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { budgetEntrySchema, budgetItemSchema, budgetMonthSchema } from '../engine/budget'
 import { expenseMonthSchema, loanSchema, planSchema } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema } from '../engine/types'
 import { SCHEMA_VERSION } from './db'
@@ -21,8 +22,9 @@ const contentSchema = z.object({
   schemaVersion: z.number().int(),
   accounts: z.array(accountSchema), assets: z.array(assetSchema),
   transactions: z.array(transactionSchema), months: z.array(monthSchema),
-  // Sürüm 1 yedeklerinde bu kayıtlar yoktur.
+  // Eski sürüm yedeklerinde bu kayıtlar yoktur.
   plans: z.array(planSchema).default([]), loans: z.array(loanSchema).default([]), expenses: z.array(expenseMonthSchema).default([]),
+  budgetItems: z.array(budgetItemSchema).default([]), budgetMonths: z.array(budgetMonthSchema).default([]), budgetEntries: z.array(budgetEntrySchema).default([]),
 })
 
 function encode(bytes: Uint8Array) {
@@ -77,6 +79,8 @@ function check(data: Data) {
     && new Set(data.months.map(m => m.month)).size === data.months.length
     && new Set(data.plans.map(p => p.id)).size === data.plans.length && new Set(data.loans.map(l => l.id)).size === data.loans.length
     && new Set(data.expenses.map(m => m.month)).size === data.expenses.length
+    && new Set(data.budgetItems.map(i => i.id)).size === data.budgetItems.length && new Set(data.budgetMonths.map(m => m.month)).size === data.budgetMonths.length
+    && new Set(data.budgetEntries.map(e => e.id)).size === data.budgetEntries.length
   const linked = data.transactions.every(t => accounts.has(t.accountId) && (!t.toAccountId || accounts.has(t.toAccountId)) && (!t.assetId || assets.has(t.assetId)))
     && data.months.every(m => m.rows.every(r => accounts.has(r.accountId)))
   if (!unique || !linked) throw new Error('Yedekteki kayıtlar birbiriyle uyuşmuyor.')

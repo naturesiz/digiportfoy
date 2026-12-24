@@ -5,7 +5,7 @@ import { parseInput, plain } from '../engine/numbers'
 import { Dialog, Field, Notice, NumberInput, PageHeader } from './ui'
 import { useAction } from './useAction'
 
-const PAGES = [['', 'Genel'], ['/skor', 'Skor'], ['/risk', 'Risk'], ['/emeklilik', 'Emeklilik'], ['/simulasyon', 'Simülasyon'], ['/ev', 'Ev'], ['/kredi', 'Kredi'], ['/harcama', 'Harcama']] as const
+const PAGES = [['', 'Genel'], ['/butce', 'Bütçe'], ['/skor', 'Skor'], ['/risk', 'Risk'], ['/emeklilik', 'Emeklilik'], ['/simulasyon', 'Simülasyon'], ['/ev', 'Ev'], ['/kredi', 'Kredi'], ['/harcama', 'Harcama']] as const
 export function AnalysisHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return <>
     <PageHeader title={title} subtitle={subtitle}>{children}</PageHeader>

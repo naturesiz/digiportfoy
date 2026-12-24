@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { dateName, monthName, useData } from '../app/data'
 import { useRates } from '../app/rates'
 import { toast } from '../app/toast'
+import { useBudget } from './useBudget'
 import { PriceList } from '../components/PriceList'
 import { Card, Confirm, Empty, Field, Money, Notice, NumberInput, PageHeader, Rate } from '../components/ui'
 import { useAction } from '../components/useAction'
@@ -65,13 +66,17 @@ function Editor({ month }: { month: string }) {
       })),
     }
   }
-  const [form, setForm] = useState<Form>(() => {
-    const base = fresh()
-    // Taslaktan sonra eklenen hesap ve ürünler boş satırla gelsin.
-    return draft ? { ...base, ...draft, rows: { ...base.rows, ...draft.rows }, prices: { ...base.prices, ...draft.prices } } : base
-  })
+  const [typed, setForm] = useState<Form>(() => draft ?? fresh())
+  // Taslaktan sonra ya da ekran açıkken (başka cihazdan) eklenen hesap ve ürünler kendi satırıyla gelsin.
+  const base = fresh(), form: Form = { ...base, ...typed, rows: { ...base.rows, ...typed.rows }, prices: { ...base.prices, ...typed.prices } }
   const usdTryText = form.usdTry ?? (official ? plain(official.rate, 6) : '')
   const [dirty, setDirty] = useState(!!draft)
+  const budget = useBudget().view([month], 'USD').actual
+  /** Bütçedeki toplam tek dokunuşla kapanışa geçer; ikinci kez yazılmaz. */
+  const fromBudget = (kind: 'income' | 'expense', written: string, write: (v: string) => void) => {
+    const v = Math.round(budget[kind])
+    return v <= 0 ? null : parseInput(written) === v ? 'Bütçeyle aynı.' : <button type="button" className="link-btn" onClick={() => write(plain(v))}>Bütçedeki {plain(v)} $ tutarını yaz</button>
+  }
   const [deleting, setDeleting] = useState(false)
   const { error, busy, run } = useAction()
   const done = useRef(false)
@@ -79,9 +84,9 @@ function Editor({ month }: { month: string }) {
   // iPad uygulamayı arka planda kapatabilir; yazılanlar taslak olarak saklanır.
   useEffect(() => {
     if (!dirty) return
-    const timer = setTimeout(() => { if (!done.current) void setMeta('draft:' + month, form) }, 300)
+    const timer = setTimeout(() => { if (!done.current) void setMeta('draft:' + month, typed) }, 300)
     return () => clearTimeout(timer)
-  }, [form, dirty, month])
+  }, [typed, dirty, month])
 
   const edit = (patch: Partial<Form>) => { setDirty(true); setForm(f => ({ ...f, ...patch })) }
   const editRow = (id: string, patch: Partial<RowForm>) => edit({ rows: { ...form.rows, [id]: { ...form.rows[id]!, ...patch } } })
@@ -196,8 +201,8 @@ function Editor({ month }: { month: string }) {
     </Card>
 
     <Card title="Gelir ve gider, dolar"><div className="form-grid">
-      <Field label="Maaş">{id => <NumberInput id={id} value={form.salary} onChange={salary => edit({ salary })} />}</Field>
-      <Field label="Gider" hint={preview.salary !== null && <>Maaş − net katkı: {plain(preview.salary - result.contribution + result.withdrawal, 0)} $</>}>{id => <NumberInput id={id} value={form.expenses} onChange={expenses => edit({ expenses })} />}</Field>
+      <Field label="Maaş" hint={fromBudget('income', form.salary, salary => edit({ salary }))}>{id => <NumberInput id={id} value={form.salary} onChange={salary => edit({ salary })} />}</Field>
+      <Field label="Gider" hint={<>{fromBudget('expense', form.expenses, expenses => edit({ expenses }))}{preview.salary !== null && <> Maaş − net katkı: {plain(preview.salary - result.contribution + result.withdrawal, 0)} $</>}</>}>{id => <NumberInput id={id} value={form.expenses} onChange={expenses => edit({ expenses })} />}</Field>
       <Field label="Not">{id => <input id={id} className="input" maxLength={500} value={form.note} onChange={e => edit({ note: e.target.value })} />}</Field>
     </div></Card>
     {error && <Notice kind="error">{error}</Notice>}
