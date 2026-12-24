@@ -55,7 +55,8 @@ export function listen(base: string, keys: Keys, onHead: (head: number) => void)
     answered = true
     socket = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/${keys.vault}/live`, ['portfoy', keys.token])
     socket.onmessage = e => { answered = true; wait = 1000; if (e.data !== 'pong') onHead(Number(e.data)) }
-    socket.onclose = () => { if (!stopped) { clearTimeout(retry); retry = setTimeout(connect, wait); wait = Math.min(wait * 2, 60_000) } }
+    // 4404: çevrimiçi kopya başka cihazdan silindi; durum hemen öğrenilsin.
+    socket.onclose = e => { if (!stopped) { if (e.code === 4404) onHead(-1); clearTimeout(retry); retry = setTimeout(connect, wait); wait = Math.min(wait * 2, 60_000) } }
   }
   // iPad uyuyunca bağlantı sessizce ölebilir; yanıt gelmeyen bağlantı kapatılıp yeniden kurulur.
   const beat = setInterval(() => {

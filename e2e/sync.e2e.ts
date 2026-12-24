@@ -11,7 +11,7 @@ async function device(browser: Browser, info: TestInfo) {
   return { page, context, errors }
 }
 async function buy(page: Page, code: string) {
-  await page.goto('/#/islemler')
+  await page.goto('./#/islemler')
   await page.getByRole('button', { name: 'Yeni işlem' }).click()
   const d = page.getByRole('dialog')
   await d.getByLabel('Tarih').fill('2026-10-05')
@@ -26,7 +26,7 @@ async function buy(page: Page, code: string) {
   await expect(page.getByText(code).first()).toBeVisible()
 }
 async function join(page: Page, code: string) {
-  await page.goto('/#/ayarlar')
+  await page.goto('./#/ayarlar')
   await page.getByRole('button', { name: 'Koda bağlan' }).click()
   await page.getByLabel('Eşitleme kodu').fill(code)
   await page.getByRole('button', { name: /^Bağlan/ }).click()
@@ -36,7 +36,7 @@ test('üç cihaz anında eşitlenir; internetsiz yazılan sonradan geçer', asyn
   test.slow()
   const [ipad, iphone, mac] = await Promise.all([device(browser, info), device(browser, info), device(browser, info)])
   await buy(ipad.page, 'BIR')
-  await ipad.page.goto('/#/ayarlar')
+  await ipad.page.goto('./#/ayarlar')
   await ipad.page.getByRole('button', { name: 'Bu cihazdan başlat' }).click()
   const code = await ipad.page.getByTestId('sync-code').innerText()
   await ipad.page.screenshot({ path: info.outputPath('kod.png') })
@@ -50,14 +50,14 @@ test('üç cihaz anında eşitlenir; internetsiz yazılan sonradan geçer', asyn
   await join(mac.page, code)
   for (const { page } of [iphone, mac]) {
     await expect(page.getByText(/^Güncel(,|$)/)).toBeVisible()
-    await page.goto('/#/islemler')
+    await page.goto('./#/islemler')
     await expect(page.getByText('BIR').first()).toBeVisible()
   }
-  await iphone.page.goto('/#/ayarlar')
+  await iphone.page.goto('./#/ayarlar')
   await iphone.page.screenshot({ path: info.outputPath('ayarlar.png'), fullPage: true })
   expect(await iphone.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 
-  await ipad.page.goto('/#/islemler')
+  await ipad.page.goto('./#/islemler')
   const from = Date.now()
   await buy(iphone.page, 'IKI')
   for (const { page } of [ipad, mac]) await expect(page.getByText('IKI').first()).toBeVisible()
@@ -72,13 +72,21 @@ test('üç cihaz anında eşitlenir; internetsiz yazılan sonradan geçer', asyn
   for (const { page } of [ipad, iphone, mac]) for (const c of ['BIR', 'IKI', 'UC', 'DORT']) await expect(page.getByText(c).first()).toBeVisible({ timeout: 15_000 })
 
   // Bağlantıyı kesen cihazın sildikleri diğerlerinden silinmez.
-  await mac.page.goto('/#/ayarlar')
+  await mac.page.goto('./#/ayarlar')
   await mac.page.getByRole('button', { name: 'Sil', exact: true }).last().click()
   await mac.page.getByRole('button', { name: 'Hepsini sil' }).click()
   await expect(mac.page.getByRole('button', { name: 'Koda bağlan' })).toBeVisible()
   await buy(ipad.page, 'BES')
   await expect(iphone.page.getByText('BES').first()).toBeVisible()
   await expect(iphone.page.getByText('BIR').first()).toBeVisible()
+  // Çevrimiçi kopya silinince diğer cihaz kayıtlarını kaybetmez, durumu görür.
+  await ipad.page.goto('./#/ayarlar')
+  await ipad.page.getByRole('button', { name: 'Kes', exact: true }).click()
+  await ipad.page.getByRole('checkbox').check()
+  await ipad.page.getByRole('button', { name: 'Bağlantıyı kes' }).click()
+  await expect(ipad.page.getByRole('button', { name: 'Koda bağlan' })).toBeVisible()
+  await expect(iphone.page.getByText('Cihazlar eşitlenemiyor')).toBeVisible()
+  await expect(iphone.page.getByText('BES').first()).toBeVisible()
   expect([...ipad.errors, ...iphone.errors, ...mac.errors]).toEqual([])
   await Promise.all([ipad, iphone, mac].map(d => d.context.close()))
 })

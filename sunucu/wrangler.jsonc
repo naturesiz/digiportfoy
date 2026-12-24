@@ -6,6 +6,8 @@
   "durable_objects": { "bindings": [{ "name": "VAULTS", "class_name": "Vault" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }],
   // Yalnız bu adresten açılan uygulama bağlanabilir.
+  "workers_dev": true,
+  "preview_urls": false,
   "vars": { "ALLOWED_ORIGIN": "https://naturesiz.github.io" },
   "send_metrics": false,
   "observability": { "enabled": false }

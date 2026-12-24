@@ -21,8 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm run check
         env:
-          # Eşitleme sunucusunun adresi; tanımlı değilse uygulama eşitlemesiz derlenir.
-          VITE_SYNC_URL: ${{ vars.SYNC_URL }}
+          # Gizli değildir; uygulama yalnız bu adrese şifreli kayıt gönderir.
+          VITE_SYNC_URL: https://portfoy-esitleme.dogaesiz.workers.dev
       # Özel depoda GitHub Pages kapalı olabilir; depo herkese açılınca yayın başlar.
       - if: ${{ !github.event.repository.private }}
         uses: actions/upload-pages-artifact@v3
@@ -54,3 +54,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Uydurma kayıtlarla, yayındaki uygulama ve sunucu arasında; sonunda çevrimiçi kopya silinir.
+      - run: npx playwright test e2e/sync.e2e.ts --project=ipad --project=iphone --reporter=list
+        env:
+          E2E_URL: https://naturesiz.github.io/digiportfoy/

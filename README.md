@@ -26,9 +26,8 @@ Cloudflare panelinden: Workers & Pages, Create application, GitHub, bu depo. Ad 
 derleme komutu `npm ci`, yayın komutu `npx wrangler deploy`. Komut satırından yayınlamak için:
 
 `cd sunucu && npx wrangler login && npm run deploy` sunucuyu yayınlar. Verdiği adres, derlemeye `VITE_SYNC_URL` ile
-(GitHub'da `SYNC_URL` depo değişkeni) yazılır. `sunucu/wrangler.jsonc` içindeki `ALLOWED_ORIGIN` uygulamanın adresi olmalıdır.
+(GitHub'da `deploy.yml`) yazılır. `sunucu/wrangler.jsonc` içindeki `ALLOWED_ORIGIN` uygulamanın adresi olmalıdır.
 
 ## Yayın
 
-Depo sahibi bir kez Settings, Pages, Source: **GitHub Actions** seçer; Settings, Secrets and variables, Actions, Variables
-altında `SYNC_URL` değişkenine sunucunun `https://….workers.dev` adresini yazar. Sonra `main` dalına her yükleme denenir ve yayınlanır.
+Depo sahibi bir kez Settings, Pages, Source: **GitHub Actions** seçer. Sonra `main` dalına her yükleme denenir ve yayınlanır.
