@@ -22,5 +22,8 @@ Tarayıcı testinden önce bir kez `cd sunucu && npm ci` gerekir; test, sunucuyu
 
 ## Eşitleme sunucusu
 
+Cloudflare panelinden: Workers & Pages, Create application, GitHub, bu depo. Ad `portfoy-esitleme`, kök klasör `sunucu`,
+derleme komutu `npm ci`, yayın komutu `npx wrangler deploy`. Komut satırından yayınlamak için:
+
 `cd sunucu && npx wrangler login && npm run deploy` sunucuyu yayınlar. Verdiği adres, derlemeye `VITE_SYNC_URL` ile
 (GitHub'da `SYNC_URL` depo değişkeni) yazılır. `sunucu/wrangler.jsonc` içindeki `ALLOWED_ORIGIN` uygulamanın adresi olmalıdır.
