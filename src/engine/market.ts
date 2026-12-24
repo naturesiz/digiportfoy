@@ -1,0 +1,25 @@
+import nasdaq from '../data/nasdaq.json'
+import tcmb from '../data/tcmb.json'
+import { cpiLookup } from './cpi'
+import { shiftMonth } from './months'
+
+export interface MonthRate { average: number; end: number }
+
+/** TCMB döviz satış kuru: ayın ortalaması ve son iş günü. Ay bitmeden yayınlanmaz. */
+export const usdTryRates: Readonly<Record<string, MonthRate>> = tcmb.usdTry
+/** Nasdaq Composite'in aylık değişimi, 0,01 = %1. */
+export const nasdaqChange = (month: string): number | null => {
+  const value = (nasdaq.months as Record<string, number>)[month]
+  return value === undefined ? null : value / 100
+}
+
+/** Aylık yüzdeleri birbirinin üstüne işletir; ilk aydan önceki ay 100'dür. */
+export function chain(changes: Readonly<Record<string, number>>) {
+  const months = Object.keys(changes).sort()
+  if (!months.length) return {}
+  let value = 100
+  const index: Record<string, number> = { [shiftMonth(months[0]!, -1)]: value }
+  for (const m of months) index[m] = value *= 1 + changes[m]! / 100
+  return index
+}
+export const trCpi = cpiLookup(chain(tcmb.tufe))

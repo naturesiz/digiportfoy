@@ -24,6 +24,10 @@ jobs:
       # Kaynağa ulaşılamazsa depodaki son bilinen değerlerle devam edilir.
       - run: node scripts/update-cpi.mjs
         continue-on-error: true
+      - run: node scripts/update-tcmb.mjs
+        continue-on-error: true
+      - run: node scripts/update-nasdaq.mjs
+        continue-on-error: true
       - run: npm run lint
       - run: npm run check
         env:

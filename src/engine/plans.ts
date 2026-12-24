@@ -1,0 +1,82 @@
+import { z } from 'zod'
+import { monthKey } from './types'
+
+/** Plan ekranlarının varsayımları. Her plan tek kayıttır; oranlar 0,01 = %1. */
+const num = z.number().finite()
+const money = num.min(0).max(1e12)
+const rate = num.gt(-1).max(10)
+const months = z.number().int().min(1).max(600)
+
+export const riskPlanSchema = z.object({
+  id: z.literal('risk'),
+  riskFree: rate,
+  classes: z.array(z.object({ name: z.string().min(1).max(100), expected: rate, risk: num.min(0).max(10) })).min(1).max(40),
+  /** `classes` sırasıyla korelasyonlar. */
+  correlation: z.array(z.array(num.min(-1).max(1)).max(40)).max(40),
+  updatedAt: num,
+}).refine(p => p.correlation.length === p.classes.length && p.correlation.every(r => r.length === p.classes.length), 'Korelasyon tablosu eksik')
+
+export const retirementPlanSchema = z.object({
+  id: z.literal('retirement'),
+  birth: monthKey, retireAt: monthKey, endAge: z.number().int().min(40).max(120),
+  /** Bugünkü dolarla aylık harcama hedefi. */
+  monthlySpend: money.gt(0),
+  /** Enflasyon ve maliyet düşülmüş yıllık getiri: temkinli, orta, iyimser. */
+  returns: z.tuple([rate, rate, rate]),
+  /** Bugünkü dolarla emekli maaşı; yoksa 0. */
+  pension: money, pensionAge: z.number().int().min(18).max(120),
+  /** Planın sonunda kalması istenen tutar. */
+  reserve: money,
+  /** Aylık katkı; null ise son 24 ayın ortalaması kullanılır. */
+  contribution: money.nullable(),
+  updatedAt: num,
+}).refine(p => p.retireAt > p.birth, 'Emeklilik ayı doğum ayından sonra olmalı')
+
+export const housePlanSchema = z.object({
+  id: z.literal('house'),
+  /** Dolar cinsinden ev değeri, peşinat (masraflar dahil) ve kredi. */
+  homeValue: money.gt(0), downPayment: money, loan: money,
+  loanMonths: months, loanRate: num.min(0).max(1),
+  /** Bugün ödenen aylık kira, TL. */
+  rentTl: money, rentGrowth: rate,
+  fxGrowth: rate, homeGrowth: rate,
+  portfolioReturn: rate, contribution: money,
+  /** Peşinattan ve düşüşten sonra portföyde kalması gereken en az tutar. */
+  buffer: money, shock: num.min(0).max(1),
+  /** Taksitin kiradan en çok ne kadar fazla olabileceği, aylık dolar. */
+  pressureLimit: money,
+  /** İlk taksitin maaşa oranı için üst sınır. */
+  burdenLimit: num.gt(0).max(5),
+  updatedAt: num,
+})
+
+export const planSchema = z.union([riskPlanSchema, retirementPlanSchema, housePlanSchema])
+
+export const loanSchema = z.object({
+  id: z.string().min(1).max(200), name: z.string().min(1).max(200),
+  /** Kredinin çekildiği ay; ilk taksit bir sonraki aydadır. */
+  month: monthKey,
+  principal: money.gt(0), monthlyRate: num.min(0).max(1), months,
+  /** Çekildiği gündeki USD/TL; null ise o ayın TCMB ortalaması. */
+  usdTry: num.gt(0).nullable(),
+  updatedAt: num,
+})
+
+export const EXPENSE_KINDS = ['spend', 'payment', 'planned'] as const
+const short = z.string().max(300)
+export const expenseRowSchema = z.object({
+  date: z.string().max(10), text: short, amount: num,
+  category: short.nullable(), card: short.nullable(), holder: short.nullable(), installment: short.nullable(),
+  /** `payment` kart borcu ödemesidir, `planned` henüz gerçekleşmemiş taksittir; ikisi de gidere girmez. */
+  kind: z.enum(EXPENSE_KINDS),
+})
+/** Bir ayın bütün kart hareketleri tek kayıttır; iade eksi tutardır, tutarlar TL'dir. */
+export const expenseMonthSchema = z.object({ month: monthKey, rows: z.array(expenseRowSchema).min(1), updatedAt: num })
+
+export type RiskPlan = z.infer<typeof riskPlanSchema>
+export type RetirementPlan = z.infer<typeof retirementPlanSchema>
+export type HousePlan = z.infer<typeof housePlanSchema>
+export type Plan = z.infer<typeof planSchema>
+export type Loan = z.infer<typeof loanSchema>
+export type ExpenseRow = z.infer<typeof expenseRowSchema>
+export type ExpenseMonth = z.infer<typeof expenseMonthSchema>

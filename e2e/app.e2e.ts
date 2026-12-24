@@ -104,3 +104,27 @@ test('internetsiz açılır', async ({ page, context }) => {
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Analiz' })).toBeVisible()
 })
+
+test('Numbers aktarımı yüklenir; yeni dosya eskisinin yerine geçer', async ({ page }) => {
+  const file = (day: string, quantity: number) => {
+    const updatedAt = Date.parse(day + 'T00:00:00Z'), accountId = 'numbers:hesap:a', assetId = 'numbers:urun:x'
+    return { name: 'aktarim.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      app: 'portfoy-aktarim', format: 1, date: day, plans: [], loans: [],
+      accounts: [{ id: accountId, name: 'Uydurma Kurum', assetClass: 'ETF', tlShare: 0, updatedAt }],
+      assets: [{ id: assetId, ticker: 'UYD', name: 'Uydurma', assetClass: 'ETF', currency: 'USD', price: 12, priceFx: 1, priceDate: day, updatedAt }],
+      transactions: [{ id: 'numbers:islem:' + quantity, date: '2026-01-05', type: 'buy', accountId, toAccountId: null, assetId, quantity, price: 10, fee: 0, currency: 'USD', fx: 1, usdTry: 40, note: '', seq: 1, updatedAt }],
+      months: [{ month: '2026-01', usdTry: 40, prices: [], salary: null, expenses: null, statedReturn: null, note: '', updatedAt, rows: [{ accountId, open: 1000, contribution: 0, withdrawal: 0, transfer: 0, close: 1100 }] }],
+    })) }
+  }
+  for (const [day, quantity] of [['2026-03-10', 5], ['2026-04-10', 8]] as const) {
+    await page.goto('/#/ayarlar')
+    await page.getByRole('button', { name: 'Dosya aç' }).click()
+    const d = page.getByRole('dialog')
+    await d.getByLabel('Aktarım dosyası').setInputFiles(file(day, quantity))
+    await expect(d.getByText('1 ay kapanışı')).toBeVisible()
+    await d.getByRole('button', { name: 'Yükle' }).click()
+    await expect(d).toBeHidden()
+  }
+  await nav(page, 'İşlemler')
+  await expect(page.getByText('UYD')).toHaveCount(1)
+})

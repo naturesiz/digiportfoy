@@ -37,7 +37,7 @@ const ALIASES: Record<string, string[]> = {
 }
 
 const CLASS_NAMES: Record<string, string> = {
-  bist100: 'BIST', 'managed fund': 'Fon', crypto: 'Kripto', cash: 'Nakit', mulk: 'Mülk', property: 'Mülk', commodities: 'Emtia',
+  bist100: 'BIST', 'managed fund': 'Fon', crypto: 'Kripto', cash: 'Nakit', mulk: 'Mülk', property: 'Mülk', commodities: 'Emtia', 'money market': 'Para piyasası',
 }
 function className(raw: string, currency: string) {
   const k = raw.trim().toLowerCase()

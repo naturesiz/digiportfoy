@@ -42,7 +42,8 @@ export function computeMonths(months: Month[], excluded: ReadonlySet<string> = n
   return [...months].sort((a, b) => a.month.localeCompare(b.month)).map(record => {
     const issues: string[] = []
     const closes = new Map(previous?.rows.map(r => [r.accountId, r.close]))
-    const rows = record.rows.map(r => rowResult(r, previous ? closes.get(r.accountId) ?? 0 : r.open ?? 0))
+    // Mülk toplama girmediği için sonradan da açılış değeriyle eklenebilir; diğer hesaplar sıfırdan başlar.
+    const rows = record.rows.map(r => rowResult(r, closes.get(r.accountId) ?? (previous && !excluded.has(r.accountId) ? 0 : r.open ?? 0)))
     for (const [accountId, close] of closes) {
       if (rows.some(r => r.accountId === accountId) || Math.abs(close) < 0.005) continue
       // Yazılmamış hesap yok olmuş sayılırsa sahte zarar oluşur; önceki değeri taşınır.
@@ -101,7 +102,7 @@ export function classResults(results: MonthResult[], accounts: Account[]) {
       classes.set(assetClass, c)
     }
   }
-  return [...classes.values()]
+  return [...classes.values()].filter(c => c.close || c.month || c.year)
     .map(c => ({ ...c, share: c.assetClass === PROPERTY || !last.close ? null : c.close / last.close }))
     .sort((a, b) => Number(a.share === null) - Number(b.share === null) || b.close - a.close)
 }

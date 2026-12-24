@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { expenseMonthSchema, loanSchema, planSchema } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema } from '../engine/types'
 import { SCHEMA_VERSION } from './db'
 import type { Data } from './repo'
@@ -20,6 +21,8 @@ const contentSchema = z.object({
   schemaVersion: z.number().int(),
   accounts: z.array(accountSchema), assets: z.array(assetSchema),
   transactions: z.array(transactionSchema), months: z.array(monthSchema),
+  // Sürüm 1 yedeklerinde bu kayıtlar yoktur.
+  plans: z.array(planSchema).default([]), loans: z.array(loanSchema).default([]), expenses: z.array(expenseMonthSchema).default([]),
 })
 
 function encode(bytes: Uint8Array) {
@@ -62,9 +65,9 @@ export async function openBackup(text: string, password: string): Promise<{ data
   if (version.success && version.data.schemaVersion > SCHEMA_VERSION) throw new Error('Yedek daha yeni bir sürümden. Önce uygulamayı güncelle.')
   const parsed = contentSchema.safeParse(raw)
   if (!parsed.success) throw new Error('Yedekteki kayıtlar geçersiz.')
-  const { accounts, assets, transactions, months } = parsed.data
-  check({ accounts, assets, transactions, months })
-  return { data: { accounts, assets, transactions, months }, createdAt }
+  const { schemaVersion: _, ...content } = parsed.data
+  check(content)
+  return { data: content, createdAt }
 }
 
 function check(data: Data) {
@@ -72,6 +75,8 @@ function check(data: Data) {
   const unique = accounts.size === data.accounts.length && assets.size === data.assets.length
     && new Set(data.transactions.map(t => t.id)).size === data.transactions.length
     && new Set(data.months.map(m => m.month)).size === data.months.length
+    && new Set(data.plans.map(p => p.id)).size === data.plans.length && new Set(data.loans.map(l => l.id)).size === data.loans.length
+    && new Set(data.expenses.map(m => m.month)).size === data.expenses.length
   const linked = data.transactions.every(t => accounts.has(t.accountId) && (!t.toAccountId || accounts.has(t.toAccountId)) && (!t.assetId || assets.has(t.assetId)))
     && data.months.every(m => m.rows.every(r => accounts.has(r.accountId)))
   if (!unique || !linked) throw new Error('Yedekteki kayıtlar birbiriyle uyuşmuyor.')

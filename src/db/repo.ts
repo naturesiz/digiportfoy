@@ -1,14 +1,17 @@
 import { db } from './db'
 import type { ImportPlan } from '../engine/importer'
+import { planTransfer, type TransferFile } from '../engine/transfer'
+import { expenseMonthSchema, loanSchema, planSchema, type ExpenseMonth, type Loan, type Plan } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema, type Account, type Asset, type Month, type Transaction } from '../engine/types'
 
-const all = () => [db.accounts, db.assets, db.transactions, db.months, db.meta]
+const all = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.meta]
 const changed = () => db.meta.put({ key: 'changedAt', value: Date.now() })
 
 export async function readAll() {
   return db.transaction('r', all(), async () => ({
     accounts: await db.accounts.toArray(), assets: await db.assets.toArray(),
     transactions: await db.transactions.toArray(), months: await db.months.toArray(),
+    plans: await db.plans.toArray(), loans: await db.loans.toArray(), expenses: await db.expenses.toArray(),
   }))
 }
 export type Data = Awaited<ReturnType<typeof readAll>>
@@ -32,6 +35,15 @@ export const savePrices = (assets: Asset[], usdTry: number | null) => db.transac
 })
 export const deleteMonth = (month: string) => db.transaction('rw', all(), async () => { await db.months.delete(month); await changed() })
 export const deleteTransaction = (id: string) => db.transaction('rw', all(), async () => { await db.transactions.delete(id); await changed() })
+
+export const savePlan = (p: Plan) => db.transaction('rw', all(), async () => { await db.plans.put(planSchema.parse(p)); await changed() })
+export const saveLoan = (l: Loan) => db.transaction('rw', all(), async () => { await db.loans.put(loanSchema.parse(l)); await changed() })
+export const deleteLoan = (id: string) => db.transaction('rw', all(), async () => { await db.loans.delete(id); await changed() })
+/** Dosyadaki ayları yazar; aynı ayın eski dökümünün yerine geçer, dosyada olmayan aylara dokunmaz. */
+export const saveExpenses = (months: ExpenseMonth[]) => db.transaction('rw', all(), async () => {
+  await db.expenses.bulkPut(months.map(m => expenseMonthSchema.parse(m))); await changed()
+})
+export const deleteExpenses = () => db.transaction('rw', all(), async () => { await db.expenses.clear(); await changed() })
 
 /** Yeni varlık ya da hesap, işlemle birlikte yazılır; biri başarısızsa hiçbiri kalmaz. */
 export const saveTransaction = (t: Transaction, asset?: Asset, account?: Account) => db.transaction('rw', all(), async () => {
@@ -60,6 +72,17 @@ export async function applyImport(plan: ImportPlan) {
   })
 }
 
+/** Numbers aktarımı: öncekinin yerine geçer, elle yazılanlara dokunmaz. Eldeki kayıtlar işlemin içinde okunur. */
+export const applyTransfer = (file: TransferFile) => db.transaction('rw', all(), async () => {
+  const { put, remove, kept } = planTransfer(file, await readAll())
+  await db.transactions.bulkDelete(remove.transactions); await db.months.bulkDelete(remove.months); await db.loans.bulkDelete(remove.loans)
+  await db.plans.bulkDelete(remove.plans as Plan['id'][]); await db.assets.bulkDelete(remove.assets); await db.accounts.bulkDelete(remove.accounts)
+  await db.accounts.bulkPut(put.accounts); await db.assets.bulkPut(put.assets); await db.transactions.bulkPut(put.transactions)
+  await db.months.bulkPut(put.months); await db.plans.bulkPut(put.plans); await db.loans.bulkPut(put.loans)
+  await changed()
+  return kept
+})
+
 /** Her şeyi verilen verilerle değiştirir. Hata olursa eski veriler yerinde kalır. */
 export async function replaceAll(data: Data, meta: Record<string, unknown> = {}) {
   await db.transaction('rw', all(), async () => {
@@ -67,6 +90,7 @@ export async function replaceAll(data: Data, meta: Record<string, unknown> = {})
     for (const table of all()) await table.clear()
     await db.accounts.bulkAdd(data.accounts); await db.assets.bulkAdd(data.assets)
     await db.transactions.bulkAdd(data.transactions); await db.months.bulkAdd(data.months)
+    await db.plans.bulkAdd(data.plans); await db.loans.bulkAdd(data.loans); await db.expenses.bulkAdd(data.expenses)
     if (theme) await db.meta.put(theme)
     for (const [key, value] of Object.entries(meta)) await db.meta.put({ key, value })
   })
@@ -74,6 +98,6 @@ export async function replaceAll(data: Data, meta: Record<string, unknown> = {})
 /** Yalnız bu cihazı boşaltır: önce eşitleme bağlantısı kesilir ki silme diğer cihazlara geçmesin. */
 export const clearAll = () => db.transaction('rw', [...all(), db.sync, db.syncBase, db.replaced], async () => {
   await db.sync.clear(); await db.syncBase.clear(); await db.replaced.clear()
-  await replaceAll({ accounts: [], assets: [], transactions: [], months: [] })
+  await replaceAll({ accounts: [], assets: [], transactions: [], months: [], plans: [], loans: [], expenses: [] })
 })
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })

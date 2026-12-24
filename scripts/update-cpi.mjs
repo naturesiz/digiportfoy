@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const file = new URL('../src/data/cpi.json', import.meta.url)
 const known = JSON.parse(readFileSync(file, 'utf8'))
-const response = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS&cosd=2015-01-01', { signal: AbortSignal.timeout(60_000) })
+const response = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS&cosd=2015-01-01', { headers: { 'User-Agent': 'data-updater/1.0' }, signal: AbortSignal.timeout(60_000) })
 if (!response.ok) throw new Error('FRED yanıtı: ' + response.status)
 
 const months = {}

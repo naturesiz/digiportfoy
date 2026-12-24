@@ -29,7 +29,7 @@ export function useAppData(data: Data | undefined, meta: Array<{ key: string; va
     const results = computeMonths(data.months, propertyIds(data.accounts))
     const rate = map.get('usdTry')
     return {
-      ...data, results, meta: map, today: localToday(),
+      ...data, accounts: data.accounts.toSorted((a, b) => a.name.localeCompare(b.name, 'tr')), results, meta: map, today: localToday(),
       usdTry: typeof rate === 'number' ? rate : results.findLast(r => r.record.usdTry)?.record.usdTry ?? null,
       unit: map.get('unit') === 'TRY' ? 'TRY' : 'USD',
     }

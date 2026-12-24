@@ -30,7 +30,7 @@ class FakeServer {
 }
 
 /** Tek veritabanında birkaç cihaz: her birinin tabloları saklanıp geri konur. */
-const tables = [db.accounts, db.assets, db.transactions, db.months, db.meta, db.sync, db.syncBase, db.replaced]
+const tables = [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.meta, db.sync, db.syncBase, db.replaced]
 const shelves = new Map<string, unknown[][]>()
 let active = ''
 async function use(name: string) {

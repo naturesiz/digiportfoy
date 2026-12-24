@@ -20,7 +20,7 @@ export function isIsoDate(value: string) {
 }
 
 export const PROPERTY = 'Mülk'
-export const ASSET_CLASSES = ['ETF', 'ABD hissesi', 'BIST', 'Fon', 'Emtia', 'Kripto', 'Nakit', PROPERTY, 'Karma', 'Diğer'] as const
+export const ASSET_CLASSES = ['ETF', 'ABD hissesi', 'BIST', 'Fon', 'Emtia', 'Kripto', 'Nakit', 'Para piyasası', 'Tahvil', PROPERTY, 'Karma', 'Diğer'] as const
 
 export const accountSchema = z.object({
   id, name: text.min(1),

@@ -12,13 +12,14 @@ import { buildImport, type ImportKind, type ImportOptions } from '../engine/impo
 import { parseInput, plain } from '../engine/numbers'
 import { ASSET_CLASSES, type Account } from '../engine/types'
 import { SyncCard } from './SyncCard'
+import { TransferDialog } from './TransferDialog'
 
 const PREVIEW = import.meta.env.MODE === 'onizleme'
 
 export default function SettingsScreen() {
   const { meta } = useData()
   const linked = useLiveQuery(() => db.sync.count()) === 1
-  const [open, setOpen] = useState<'import' | 'backup' | 'restore' | 'clear' | null>(null)
+  const [open, setOpen] = useState<'import' | 'transfer' | 'backup' | 'restore' | 'clear' | null>(null)
   const theme = meta.get('theme') ?? 'system'
   const backupAt = Number(meta.get('backupAt') ?? 0)
   const demo = meta.get('demo') === true
@@ -30,7 +31,9 @@ export default function SettingsScreen() {
       <div className="list-row"><span className="grow">Yedekten geri yükle</span><button className="btn btn-secondary btn-sm" onClick={() => setOpen('restore')}>Dosya seç</button></div>
     </div></Card>
     <SyncCard />
-    <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">CSV dosyasından içe aktar<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil; gerçek kayıtlar örnekle karışmasın.' : 'Aylık tablo, varlık listesi ya da işlemler'}</span></span>
+    <Card title="Eski kayıtlar"><div className="list"><div className="list-row"><span className="grow">Numbers aktarımı<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil.' : 'İki Numbers dosyandan hazırlanan tek dosya'}</span></span>
+      <button className="btn btn-primary btn-sm" disabled={demo} onClick={() => setOpen('transfer')}>Dosya aç</button></div>
+      <div className="list-row"><span className="grow">CSV dosyasından içe aktar<span className="subtle" style={{ display: 'block' }}>{demo ? 'Önce örnek veriyi sil; gerçek kayıtlar örnekle karışmasın.' : 'Aylık tablo, varlık listesi ya da işlemler'}</span></span>
       <button className="btn btn-secondary btn-sm" disabled={demo} onClick={() => setOpen('import')}>İçe aktar</button></div></div></Card>
     <Accounts />
     <Card title="Görünüm"><div className="segmented" role="group" aria-label="Tema">
@@ -38,6 +41,7 @@ export default function SettingsScreen() {
     <Version />
     <Card title="Verileri sil"><div className="row-between"><span className="muted">Bu cihazdaki bütün kayıtları siler.</span><button className="btn btn-danger btn-sm" onClick={() => setOpen('clear')}>Sil</button></div></Card>
     {open === 'import' && <ImportDialog onClose={close} />}
+    {open === 'transfer' && <TransferDialog onClose={close} />}
     {open === 'backup' && <BackupDialog onClose={close} />}
     {open === 'restore' && <RestoreDialog onClose={close} />}
     {open === 'clear' && <Confirm title="Bütün kayıtlar silinsin mi?" action="Hepsini sil" onClose={close} onConfirm={async () => { await clearAll(); toast('Kayıtlar silindi') }}>{linked ? 'Kayıtlar yalnız bu cihazdan silinir ve eşitleme bağlantısı kesilir; diğer cihazlar etkilenmez.' : 'Bu işlem geri alınamaz. Önce yedek almanı öneririm.'}</Confirm>}

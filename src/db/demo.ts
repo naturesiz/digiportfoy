@@ -1,4 +1,6 @@
 import { shiftMonth } from '../engine/months'
+import type { ExpenseMonth, Loan, Plan } from '../engine/plans'
+import { startRiskPlan } from '../engine/risk'
 import type { Data } from './repo'
 import type { Asset, Transaction, TxType } from '../engine/types'
 
@@ -55,5 +57,27 @@ export function demoData(currentMonth: string): Data {
       ],
     }
   })
-  return { accounts, assets, transactions, months }
+  const plans: Plan[] = [
+    { ...startRiskPlan(), updatedAt: now },
+    { id: 'retirement', birth: shiftMonth(last, -12 * 41), retireAt: shiftMonth(last, 12 * 17), endAge: 90, monthlySpend: 1400, returns: [0.02, 0.035, 0.05], pension: 300, pensionAge: 65, reserve: 0, contribution: null, updatedAt: now },
+    { id: 'house', homeValue: 110000, downPayment: 45000, loan: 65000, loanMonths: 120, loanRate: 0.026, rentTl: 30000, rentGrowth: 0.25, fxGrowth: 0.18, homeGrowth: 0.02,
+      portfolioReturn: 0.07, contribution: 1400, buffer: 30000, shock: 0.25, pressureLimit: 1200, burdenLimit: 0.4, updatedAt: now },
+  ]
+  const loans: Loan[] = [{ id: 'ornek-kredi', name: 'Örnek kredi', month: shiftMonth(last, -14), principal: 600000, monthlyRate: 0.031, months: 36, usdTry: null, updatedAt: now }]
+  const spending: Array<[string, string, number]> = [
+    ['Örnek Market', 'Market', 14200], ['Örnek Okul', 'Eğitim', 21000], ['Örnek Akaryakıt', 'Ulaşım', 6400], ['Örnek Lokanta', 'Yeme içme', 8300],
+    ['Örnek Elektrik', 'Faturalar', 4100], ['Örnek Giyim', 'Giyim', 5200], ['Örnek Eczane', 'Sağlık', 2300], ['Örnek Tatil', 'Seyahat', 9800],
+  ]
+  const expenses: ExpenseMonth[] = [...rates.map((_, i) => shiftMonth(first, i)), currentMonth, shiftMonth(currentMonth, 1)].map((month, i) => ({
+    month, updatedAt: now,
+    rows: month > last ? [{ date: month + '-07', text: 'Örnek Beyaz Eşya', amount: 3500, category: 'Ev', card: null, holder: 'Kart 1', installment: `${i - 13}/6`, kind: 'planned' }] : [
+      ...spending.map(([text, category, amount], k) => ({
+        date: `${month}-${String(3 + k * 3).padStart(2, '0')}`, text, category, amount: Math.round(amount * (1 + i * 0.02) * (1 + ((i * 7 + k * 5) % 9 - 4) / 20)),
+        card: null, holder: k % 3 ? 'Kart 1' : 'Kart 2', installment: null, kind: 'spend' as const,
+      })),
+      ...i % 4 === 2 ? [{ date: month + '-20', text: 'Örnek Giyim iade', amount: -1200, category: 'Giyim', card: null, holder: 'Kart 1', installment: null, kind: 'spend' as const }] : [],
+      { date: month + '-25', text: 'ODEME SUBE KODU', amount: -70000, category: null, card: null, holder: null, installment: null, kind: 'payment' as const },
+    ],
+  }))
+  return { accounts, assets, transactions, months, plans, loans, expenses }
 }

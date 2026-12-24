@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { db, type Link } from '../db/db'
+import { expenseMonthSchema, loanSchema, planSchema } from '../engine/plans'
 import { accountSchema, assetSchema, monthSchema, transactionSchema } from '../engine/types'
 import { deriveKeys, newCode, open, recordId, seal, type Keys } from './keys'
 import { MissingError, type Sealed, type Transport } from './transport'
@@ -8,16 +9,19 @@ import { MissingError, type Sealed, type Transport } from './transport'
  * Cihazdaki kayıtlarla son eşitlenen hâlleri (`syncBase`) karşılaştırır; farkı gönderir.
  * Böylece kaydı hangi ekranın yazdığının ya da sildiğinin önemi kalmaz.
  */
-const KINDS = ['accounts', 'assets', 'transactions', 'months', 'settings'] as const
+const KINDS = ['accounts', 'assets', 'transactions', 'months', 'plans', 'loans', 'expenses', 'settings'] as const
 type Kind = (typeof KINDS)[number]
 const SCHEMAS = {
   accounts: accountSchema, assets: assetSchema, transactions: transactionSchema, months: monthSchema,
+  plans: planSchema, loans: loanSchema, expenses: expenseMonthSchema,
   settings: z.object({ key: z.literal('usdTry'), value: z.number().finite().positive() }),
 } satisfies Record<Kind, z.ZodType>
-const tables = { accounts: db.accounts, assets: db.assets, transactions: db.transactions, months: db.months, settings: db.meta }
-const scope = () => [db.accounts, db.assets, db.transactions, db.months, db.meta, db.sync, db.syncBase, db.replaced]
+const tables = { accounts: db.accounts, assets: db.assets, transactions: db.transactions, months: db.months, plans: db.plans, loans: db.loans, expenses: db.expenses, settings: db.meta }
+const scope = () => [db.accounts, db.assets, db.transactions, db.months, db.plans, db.loans, db.expenses, db.meta, db.sync, db.syncBase, db.replaced]
 const FORMAT = 1
 const BATCH = 200
+/** Sunucu tek istekte 4 MB kabul eder. */
+const BATCH_SIZE = 3_000_000
 
 const envelopeSchema = z.object({ format: z.number(), key: z.string(), json: z.string().nullable() })
 interface Entry { key: string; json: string | null }
@@ -34,6 +38,9 @@ async function readLocal() {
   for (const x of await db.assets.toArray()) local.set('assets:' + x.id, stable(x))
   for (const x of await db.transactions.toArray()) local.set('transactions:' + x.id, stable(x))
   for (const x of await db.months.toArray()) local.set('months:' + x.month, stable(x))
+  for (const x of await db.plans.toArray()) local.set('plans:' + x.id, stable(x))
+  for (const x of await db.loans.toArray()) local.set('loans:' + x.id, stable(x))
+  for (const x of await db.expenses.toArray()) local.set('expenses:' + x.month, stable(x))
   const rate = await db.meta.get('usdTry')
   if (rate) local.set('settings:usdTry', stable(rate))
   return local
@@ -118,7 +125,7 @@ async function merge(entries: Entry[]) {
     // Orada silinmiş ama burada düzenlenmiş ya da kullanılan kayıt kalır ve yeniden gönderilir.
     if (mine === null || mine !== before || needed.has(key)) continue
     const [kind, id] = split(key)
-    await tables[kind].delete(id); local.delete(key)
+    await (tables[kind] as { delete(id: string): PromiseLike<void> }).delete(id); local.delete(key)
   }
   // Burada silinen bir hesap ya da ürün, gelen bir kayıtta kullanılıyorsa geri konur.
   for (const key of used()) {
@@ -147,12 +154,15 @@ export async function syncOnce(transport: Transport, keys: Keys) {
     const entries = await pending()
     if (!entries.length) return
     let since = pulled.cursor
-    for (let i = 0; i < entries.length; i += BATCH) {
-      const batch = entries.slice(i, i + BATCH)
-      const sealed = await Promise.all(batch.map(async e => {
-        const id = await recordId(keys, e.key)
-        return { id, data: await seal(keys, id, JSON.stringify({ format: FORMAT, ...e })) }
-      }))
+    for (let i = 0; i < entries.length;) {
+      const batch: Entry[] = [], sealed: Sealed[] = []
+      let size = 0
+      while (i < entries.length && batch.length < BATCH) {
+        const e = entries[i]!, id = await recordId(keys, e.key)
+        const data = await seal(keys, id, JSON.stringify({ format: FORMAT, ...e }))
+        if (batch.length && size + data.length > BATCH_SIZE) break
+        batch.push(e); sealed.push({ id, data }); size += data.length; i++
+      }
       const head = await transport.push(since, sealed)
       if (head === null) break
       since = head

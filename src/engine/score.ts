@@ -60,7 +60,8 @@ export function monthlyScores(results: MonthResult[]): MonthScore[] {
     if (salary === null || expenses === null) return
     const before = results[i - 1]?.record.expenses
     const score = monthlyScore({
-      result: r.result, saving: salary - expenses, salary, expenses, close: r.close, previousClose: r.open,
+      // Eski programdan gelen ayda orada yazan getiri kullanılır; geçmiş skorlar değişmez.
+      result: r.record.statedReturn ?? r.result, saving: salary - expenses, salary, expenses, close: r.close, previousClose: r.open,
       expenseGrowth: before ? (expenses - before) / before : 0,
     })
     const recent = [...list.slice(-2).map(s => s.score), score]

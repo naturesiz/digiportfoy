@@ -1,0 +1,61 @@
+import type { CpiLookup } from './cpi'
+import { monthsBetween, payment } from './finance'
+import type { MonthRate } from './market'
+import { shiftMonth } from './months'
+import type { Loan } from './plans'
+
+export interface Instalment { n: number; month: string; interest: number; principal: number; balance: number; paid: boolean }
+export interface LoanCost { received: number; paid: number; left: number; /** Alınan − ödenen − kalan borç; artı ise kredi kazandırmış. */ gain: number }
+export interface LoanResult {
+  payment: number; totalInterest: number
+  rows: Instalment[]
+  paidCount: number; paidTl: number; paidInterest: number; balance: number; endMonth: string
+  usdTry: number | null
+  /** Bugün kapatılsa: her tutar kendi ayının kuruyla. */
+  usd: LoanCost | null
+  /** Aynı hesap, ABD enflasyonu düşülmüş; kredinin çekildiği ayın doları. */
+  realUsd: LoanCost | null
+  /** TL olarak, TÜFE'yle bugüne taşınmış; bugünün lirası. */
+  realTl: LoanCost | null
+}
+
+export interface LoanMarket { rates: Readonly<Record<string, MonthRate>>; usdTry: number | null; usCpi: CpiLookup; trCpi: CpiLookup }
+
+export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket): LoanResult {
+  const amount = payment(loan.principal, loan.monthlyRate, loan.months)
+  const paidCount = Math.min(loan.months, Math.max(0, monthsBetween(loan.month, currentMonth)))
+  const rows: Instalment[] = []
+  let balance = loan.principal
+  for (let n = 1; n <= loan.months; n++) {
+    const interest = balance * loan.monthlyRate, principal = amount - interest
+    balance = n === loan.months ? 0 : balance - principal
+    rows.push({ n, month: shiftMonth(loan.month, n), interest, principal, balance, paid: n <= paidCount })
+  }
+  const paid = rows.slice(0, paidCount), left = paid.at(-1)?.balance ?? loan.principal
+  const usdTry = loan.usdTry ?? market.rates[loan.month]?.average ?? (loan.month === currentMonth ? market.usdTry : null)
+  // Bitmemiş ayın ortalaması yoktur; o ay için eldeki son kur kullanılır.
+  const lastRate = Object.keys(market.rates).sort().at(-1) ?? ''
+  const rate = (month: string) => market.rates[month]?.average ?? (month > lastRate ? market.usdTry : null)
+  /** Her tutarı kendi ayının değerine böler; biri bilinmiyorsa sonuç yoktur. */
+  const cost = (first: number | null | undefined, unit: (month: string) => number | null | undefined, now: number | null | undefined): LoanCost | null => {
+    const units = paid.map(r => unit(r.month))
+    if (!first || !now || units.some(u => !u)) return null
+    const received = loan.principal * first, total = units.reduce<number>((s, u) => s + amount * u!, 0), rest = left * now
+    return { received, paid: total, left: rest, gain: received - total - rest }
+  }
+  const cpiOf = (lookup: CpiLookup) => {
+    let last = currentMonth
+    for (let i = 0; i < 6 && !lookup(last); i++) last = shiftMonth(last, -1)
+    return (month: string) => lookup(month > last ? last : month)?.value ?? null
+  }
+  const us = cpiOf(market.usCpi), tr = cpiOf(market.trCpi), today = tr(currentMonth), start = us(loan.month)
+  const real = (month: string) => { const r = rate(month), c = us(month); return r && c && start ? start / c / r : null }
+  const lira = (month: string) => { const c = tr(month); return c && today ? today / c : null }
+  return {
+    payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount,
+    paidInterest: paid.reduce((s, r) => s + r.interest, 0), balance: left, endMonth: shiftMonth(loan.month, loan.months), usdTry,
+    usd: cost(usdTry && 1 / usdTry, m => { const r = rate(m); return r && 1 / r }, market.usdTry && 1 / market.usdTry),
+    realUsd: cost(usdTry && 1 / usdTry, real, market.usdTry && us(currentMonth) && start ? start / us(currentMonth)! / market.usdTry : null),
+    realTl: cost(lira(loan.month), lira, 1),
+  }
+}
