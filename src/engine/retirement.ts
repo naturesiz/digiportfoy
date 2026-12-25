@@ -79,10 +79,9 @@ export function retirementCase(plan: RetirementPlan, start: Start, pace: number 
   const extra = extraAt ? grow(0, month, months, work, m => extraAt(m, false)) : 0
   const projected = grow(portfolio, month, months, work, m => start.contributionAt(m) * saving) + extra
   const needed = neededContribution(portfolio, required - extra, work, months)
-  const today = (required - extra) / (1 + work) ** (months / 12)
   return {
     annual: rest, required, projected, ratio: required > 0 ? projected / required : null,
-    contribution: needed === null ? null : Math.max(0, needed), coast: today > 0 ? portfolio / today : null,
+    contribution: needed === null ? null : Math.max(0, needed), coast: required > 0 ? (portfolio * (1 + work) ** (months / 12) + extra) / required : null,
     requiredNow: requiredAt(month, plan, rest, extraAt),
   }
 }
@@ -246,14 +245,15 @@ export interface Readiness {
   /** Hedefi tam tutturan aylık katkı. */
   needed: number | null
 }
-const ready = (plan: RetirementPlan, start: Start, pace: Pace): Readiness => {
-  const { month, portfolio } = start, c = retirementCase(plan, start, pace)
-  return { month, now: c.requiredNow > 0 ? portfolio / c.requiredNow : null, coast: c.coast, funding: c.ratio, needed: c.contribution }
+/** Katkısız ev alınamaz; o yüzden ilk iki ölçü `alone` planıyla, ev almadan sayılır. */
+const ready = (plan: RetirementPlan, start: Start, pace: Pace, alone = plan, portfolio = start.portfolio): Readiness => {
+  const c = retirementCase(plan, start, pace), free = start.extraAt ? retirementCase(alone, { ...start, portfolio, extraAt: undefined }, pace) : c
+  return { month: start.month, now: free.requiredNow > 0 ? portfolio / free.requiredNow : null, coast: free.coast, funding: c.ratio, needed: c.contribution }
 }
 
 export interface ReadinessChange { from: string; to: string; total: number; /** Portföyün büyümesinin, kalan sürenin kısalmasının ve katkının değişmesinin payı; toplamları `total`dir. */ portfolio: number; time: number; contribution: number }
 /** Geçmiş her ay, bugünkü plana göre hedefin ne kadarı hazırdı; son ayın değişimi parçalarına ayrılır. */
-export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup, plans: Plan[] = [], extraAt?: Extra): { months: Readiness[]; change: ReadinessChange | null } {
+export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: CpiLookup, plans: Plan[] = [], extraAt?: Extra, alone = plan): { months: Readiness[]; change: ReadinessChange | null } {
   const last = results.at(-1)
   if (!last) return { months: [], change: null }
   let base = last.month
@@ -265,7 +265,7 @@ export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: Cpi
   })
   const pace = pacesOf(plan, plans)[1]
   // Ev bugün alınıyorsa peşinat bugünkü portföyden çıkar; önceki aylardan bakınca zaten yoldadır.
-  const at = (month: string, value: number, saving: number) => ready(plan, { month, portfolio: value + (month === last.month ? extraAt?.(month, false) ?? 0 : 0), contributionAt: contributionAt(plans, saving), extraAt }, pace)
+  const at = (month: string, value: number, saving: number) => ready(plan, { month, portfolio: value + (month === last.month ? extraAt?.(month, false) ?? 0 : 0), contributionAt: contributionAt(plans, saving), extraAt }, pace, alone, value)
   const months = list.map(x => at(x.month, x.value, x.saving)), a = list.at(-2), b = list.at(-1)!
   const steps = a && [at(a.month, a.value, a.saving), at(a.month, b.value, a.saving), at(b.month, b.value, a.saving), at(b.month, b.value, b.saving)].map(x => x.funding)
   const known = steps && steps.every((v): v is number => v !== null) ? steps : null
@@ -273,7 +273,8 @@ export function readiness(results: MonthResult[], plan: RetirementPlan, cpi: Cpi
 }
 
 /** Bugünden emekliliğe yıl yıl: portföy orta getiriyle büyürken aynı oranlar. */
-export function readinessAhead(plan: RetirementPlan, r: Retirement): Readiness[] {
+export function readinessAhead(plan: RetirementPlan, r: Retirement, alone: { plan: RetirementPlan; r: Retirement } = { plan, r }): Readiness[] {
+  const path = r.extraAt ? wealthMonths(alone.r, alone.plan, r.paces[1]) : null
   return [{ month: r.month, value: r.portfolio, retired: false }, ...wealthMonths(r, plan, r.paces[1]).filter((m, i) => !m.retired && ((i + 1) % 12 === 0 || i + 1 === r.months))]
-    .map(m => ready(plan, { ...r, month: m.month, portfolio: m.value }, r.paces[1]))
+    .map((m, i) => ready(plan, { ...r, month: m.month, portfolio: m.value }, r.paces[1], alone.plan, !path ? m.value : i ? path.find(x => x.month === m.month)?.value ?? 0 : alone.r.portfolio))
 }

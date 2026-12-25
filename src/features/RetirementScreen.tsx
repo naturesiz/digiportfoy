@@ -83,15 +83,15 @@ function Details({ life }: { life: Life }) {
           ['Karşılama', 'Birikecek ÷ gereken', x => x.ratio === null ? '–' : share(x.ratio, 0)],
           ['Birikecek', monthName(plan.retireAt), x => money(x.projected, r.months)], ['Gereken', `Ayda ${money(plan.monthlySpend)}, ${plan.endAge} yaşına kadar`, x => money(x.required, r.months)],
           ['Gereken aylık katkı', `Hedefi tam tutturmak için; şimdi ${money(r.contribution)}`, x => x.contribution === null ? '–' : money(x.contribution)],
-          ['Hiç eklemesen', 'Bugünkü portföy tek başına', x => x.coast === null ? '–' : share(x.coast, 0)],
+          ['Hiç eklemesen', life.side ? 'Ev almadan, bugünkü portföyle' : 'Bugünkü portföy tek başına', (_, i) => { const own = life.base.r.cases[i]!.coast; return own === null ? '–' : share(own, 0) }],
           ['Bugün emekli olsan gereken', 'Aynı harcamayla', x => money(x.requiredNow)],
-        ] as Array<[string, string, (c: RetirementCase) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((x, i) => <td key={i} className="n">{value(x)}</td>)}</tr>)}</tbody>
+        ] as Array<[string, string, (c: RetirementCase, i: number) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((x, i) => <td key={i} className="n">{value(x, i)}</td>)}</tr>)}</tbody>
       </table></div>
         <p className="field-hint">Getiri olmasa bugünkü portföy hedef harcamaya {plain(Math.max(0, r.portfolio) / (plan.monthlySpend * 12), 1)} yıl{r.expenses ? `, son 12 ayın giderine ${plain(Math.max(0, r.portfolio) / r.expenses, 1)} yıl` : ''} yeter.</p></Card>
       <Card title="Yol haritası"><div className="table-wrap"><table className="table"><tbody>{events.map(([m, label, hint]) => <tr key={m + label}><td><strong>{label}</strong>{hint && <small>{hint}</small>}</td><td className="n">{monthName(m)}<small>{ageAt(m)} yaş</small></td></tr>)}</tbody></table></div></Card>
     </div>
     <PhasesCard />
-    <ReadinessCard plan={plan} r={r} />
+    <ReadinessCard plan={plan} r={r} alone={life.base} />
     <FoldCard title="Bir şey değişirse" hint={`En çok zorlayan: ${strongest.label.toLocaleLowerCase('tr-TR')}, karşılama ${ratio(mid)} yerine ${ratio(strongest.ratio)}`}><div className="table-wrap"><table className="table"><thead><tr><th>Değişiklik</th><th className="n">Karşılama</th><th className="n">Fark</th></tr></thead><tbody>
       <tr><td><strong>Planın, orta</strong></td><td className="n">{ratio(mid)}</td><td className="n">–</td></tr>
       {changes.map(x => { const d = x.ratio === null || mid === null ? null : Math.round(x.ratio * 100) - Math.round(mid * 100)

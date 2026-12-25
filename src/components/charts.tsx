@@ -66,7 +66,7 @@ export function TimeChart({ points, kind, label, format, height = 220, range, ot
         {kind === 'line' ? <>
           {bands.length ? bands.map((b, k) => <path key={b.name} d={`${line(b.high)}${b.low.map((_, i) => b.low.length - 1 - i).map(i => `L${x(i)} ${y(b.low[i]!)}`).join('')}Z`} fill="var(--c-info)" opacity={BANDS[k]} />)
             : <path d={`${path}L${x(known)} ${y(max <= 0 ? max : min)}L${x(0)} ${y(max <= 0 ? max : min)}Z`} fill="var(--c-info)" opacity={0.1} />}
-          {marks.map((m, k) => { const end = x(m.index) > width / 2, low = marks.slice(0, k).filter(o => Math.abs(x(o.index) - x(m.index)) < 90).length
+          {marks.map((m, k) => { const end = x(m.index) > width / 2, low = marks.slice(0, k).filter(o => Math.abs(x(o.index) - x(m.index)) < 150).length
             return <g key={m.label}><line x1={x(m.index)} x2={x(m.index)} y1={top} y2={height - bottom} stroke="var(--c-text-3)" strokeDasharray="2 3" />
               <text x={x(m.index) + (end ? -5 : 5)} y={top + 9 + low * 14} textAnchor={end ? 'end' : 'start'}>{m.label}</text></g> })}
           {point && <line x1={x(active!)} x2={x(active!)} y1={top} y2={height - bottom} stroke="var(--c-border-strong)" />}

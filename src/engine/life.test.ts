@@ -55,6 +55,13 @@ describe('üç sayfa aynı hesabı kullanır', () => {
       expect(wealthMonths(exact, s.plan, pace).at(-1)!.value).toBeCloseTo(life.reserve, 4)
     }
   })
+  it('bugünkü para ve katkısız büyüme ev almadan ölçülür, katkıyla olan evle', () => {
+    const alone = readinessAhead(life, own), list = readinessAhead(side.plan, side.r, base)
+    list.forEach((m, i) => { expect(m.now).toBeCloseTo(alone[i]!.now!, 6); expect(m.coast).toBeCloseTo(alone[i]!.coast!, 6) })
+    expect(list[0]!.funding).toBeCloseTo(side.r.cases[1].ratio!, 6)
+    const past = readiness(rows([90_000, 100_000]), side.plan, () => null, [], side.r.extraAt, life).months.at(-1)!
+    expect(past.now).toBeCloseTo(list[0]!.now!, 6); expect(past.coast).toBeCloseTo(list[0]!.coast!, 6)
+  })
   it('dalgalanma olmayınca simülasyon aynı yoldur', () => {
     for (const s of [base, side]) {
       const sim = simulate(simulationInput(s, pace, { volatility: 0, paths: 2, seed: 1 }))
