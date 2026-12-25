@@ -1,5 +1,6 @@
 import { parseCsv } from './csv'
 import { inferFormat, parseNumber, type NumberFormat } from './numbers'
+import { sectorName } from './sectors'
 import { isIsoDate, monthKey, transactionSchema, type Account, type Asset, type Month, type Transaction, type TxType } from './types'
 
 export type ImportKind = 'months' | 'holdings' | 'transactions'
@@ -25,8 +26,8 @@ const COLUMNS = {
   holdings: { required: ['Ticker', 'Quantity', 'CostUsd', 'UsdValue'], optional: ['Asset', 'Class'], text: ['Ticker', 'Asset', 'Class'] },
   transactions: {
     required: ['Platform', 'Currency', 'Date', 'Asset Ticker', 'Action', 'Quantity', 'Price/Amount'],
-    optional: ['Asset Name', 'Asset Class', 'Fees', 'Exchange Rate', 'Notes'],
-    text: ['Platform', 'Currency', 'Date', 'Asset Ticker', 'Asset Name', 'Asset Class', 'Action', 'Notes'],
+    optional: ['Asset Name', 'Asset Class', 'Sector', 'Fees', 'Exchange Rate', 'Notes'],
+    text: ['Platform', 'Currency', 'Date', 'Asset Ticker', 'Asset Name', 'Asset Class', 'Sector', 'Action', 'Notes'],
   },
 } satisfies Record<ImportKind, { required: string[]; optional: string[]; text: string[] }>
 
@@ -134,11 +135,11 @@ export function buildImport(kind: ImportKind, text: string, options: ImportOptio
     return a.id
   }
   const assets = new Map(existing.assets.map(a => [key(a.ticker), a]))
-  const asset = (ticker: string, name: string, assetClass: string, currency: string) => {
+  const asset = (ticker: string, name: string, assetClass: string, currency: string, sector = '') => {
     const k = key(ticker)
     let a = assets.get(k)
     if (!a) {
-      a = { id: 'varlik-' + hash(k), ticker: ticker.trim(), name: name || ticker, assetClass: className(assetClass, currency), currency, price: null, priceFx: 1, priceDate: null, updatedAt: options.now }
+      a = { id: 'varlik-' + hash(k), ticker: ticker.trim(), name: name || ticker, assetClass: className(assetClass, currency), currency, price: null, priceFx: 1, priceDate: null, ...sector.trim() ? { sector: sectorName(sector) } : {}, updatedAt: options.now }
       assets.set(k, a); plan.assets.push(a)
     }
     return a
@@ -231,7 +232,7 @@ export function buildImport(kind: ImportKind, text: string, options: ImportOptio
       if (known.has(id)) { plan.skipped++; return }
       const t: Transaction = {
         id, date, type, accountId: account(r.get('Platform')), toAccountId: null,
-        assetId: cash ? null : asset(r.get('Asset Ticker'), r.get('Asset Name'), r.get('Asset Class'), currency).id,
+        assetId: cash ? null : asset(r.get('Asset Ticker'), r.get('Asset Name'), r.get('Asset Class'), currency, r.get('Sector')).id,
         quantity, price, fee, currency, fx, usdTry: usdTry !== null && usdTry > 1 ? usdTry : null, note: r.get('Notes').slice(0, 500), seq: options.now + i, updatedAt: options.now,
       }
       const checked = transactionSchema.safeParse(t)

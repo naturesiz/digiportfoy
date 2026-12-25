@@ -15,6 +15,7 @@ import { rollingYear } from '../engine/performance'
 import { moving } from '../engine/cashflow'
 import { AccountsCard, ActiveCard, ClassMonthsCard, NetWorthCard } from './GroupsCard'
 import { GoalYearsCard } from './GoalYearsCard'
+import { HourCard } from './HourCard'
 import { ReturnsCard } from './ReturnsCard'
 import { VersusCard } from './VersusCard'
 import { compact, percent, plain } from '../engine/numbers'
@@ -95,6 +96,7 @@ export default function AnalysisScreen() {
       {split ? <ShareBars full={1} items={[['Dolar ve diğer döviz', split.foreign], ['TL', split.tl], ['Altın ve emtia', split.commodity]].map(([label, share]) => ({ label: label as string, share: Math.max(0, share as number), text: plain((share as number) * 100, 1) + '%' }))} /> : <p className="field-hint">TL, döviz ve emtia paylarını görmek için Ayarlar’da her hesabın TL payını yaz.</p>}
       {prices === null && <p className="field-hint">{monthName(last.month)} enflasyonu henüz yayınlanmadığı için son sütun boş.</p>}</Card>}
     {goalPlan && inUsd.length > 0 && <GoalYearsCard last={inUsd.at(-1)!} plan={goalPlan} />}
+    <HourCard results={results} />
     {last && <AccountsCard results={seen} cpi={cpi} />}
     <ClassMonthsCard results={seen} />
     {last && <div className="grid grid-wide"><NetWorthCard last={last} /><ActiveCard groups={groups} /></div>}

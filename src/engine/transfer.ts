@@ -97,13 +97,17 @@ export function planTransfer(file: TransferFile, existing: TransferData, take: R
   for (const t of TABLES) {
     const incoming = new Map((data[t] as Row[]).map(r => [keyOf(r), r]))
     for (const r of existing[t] as Row[]) {
-      const key = keyOf(r)
-      if (!imported(t, r) && !(t === 'months' && take.has(key) && incoming.has(key))) { if (incoming.delete(key)) kept[t]++; left[t].push(r) }
-      else if (!incoming.has(key)) remove[t].push(key)
+      const key = keyOf(r), fresh = incoming.get(key)
+      if (!imported(t, r) && !(t === 'months' && take.has(key) && fresh)) { if (incoming.delete(key)) kept[t]++; left[t].push(r) }
+      else if (!fresh) remove[t].push(key)
     }
     put[t] = [...incoming.values()]
   }
   kept.transactions += twins
+  // Sektörde uygulamada yazılı olan kalır; boşsa dosyadan tamamlanır, ürünün kalanına dokunulmaz.
+  const sectors = new Map(data.assets.map(a => [a.id, a.sector])), written = new Map(existing.assets.map(a => [a.id, a.sector]))
+  put.assets = (put.assets as Asset[]).map((a): Asset => written.get(a.id) ? { ...a, sector: written.get(a.id) } : a)
+  for (const a of left.assets as Asset[]) { const sector = sectors.get(a.id); if (sector && !a.sector) (put.assets as Asset[]).push({ ...a, sector }) }
   // Kalan kayıtların kullandığı hesap ve ürün silinmez.
   const used = new Set<string>()
   for (const t of left.transactions as Transaction[]) for (const id of [t.accountId, t.toAccountId, t.assetId]) if (id) used.add(id)

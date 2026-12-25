@@ -40,6 +40,8 @@ export const assetSchema = z.object({
   priceDate: isoDate.nullable(),
   /** Bundan önce yazılan fiyat ve günü, `currency` cinsinden. */
   previous: z.object({ price: nonNegative, date: isoDate }).nullable().optional(),
+  /** Şirketin iş kolu; yazılmamışsa sınıfından anlaşılan kullanılır. */
+  sector: text.optional(),
   updatedAt: num,
 })
 

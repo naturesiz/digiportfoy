@@ -199,3 +199,17 @@ it('yeni kayıt türleri olmayan eski yedek açılır', async () => {
   expect(data).toEqual({ ...old, plans: [], loans: [], expenses: [], budgetItems: [], budgetMonths: [], budgetEntries: [] })
 })
 afterAll(() => db.close())
+it('sektör dosyadan tamamlanır, uygulamada yazılan kalır', async () => {
+  const withSector = (day: string, sector: string) => { const f = file(day, [1], ['2026-01']); return { ...f, assets: f.assets.map(a => ({ ...a, sector })) } }
+  await load(file('2026-03-10', [1], ['2026-01']))
+  // Fiyatı elle yazılmış ürün: yalnız boş sektörü dolar.
+  await db.assets.update('numbers:urun:x', { price: 77, updatedAt: 1_770_000_000_123 })
+  await load(withSector('2026-04-10', 'Fon'))
+  expect(await db.assets.get('numbers:urun:x')).toMatchObject({ price: 77, sector: 'Fon', updatedAt: 1_770_000_000_123 })
+  await db.assets.update('numbers:urun:x', { sector: 'Enerji' })
+  await load(withSector('2026-05-10', 'Fon'))
+  expect((await db.assets.get('numbers:urun:x'))!.sector).toBe('Enerji')
+  await clearAll(); await load(withSector('2026-03-10', 'Fon')); await db.assets.update('numbers:urun:x', { sector: 'Enerji' })
+  await load(withSector('2026-05-10', 'Fon'))
+  expect(await db.assets.get('numbers:urun:x')).toMatchObject({ price: 10, sector: 'Enerji', updatedAt: stamp('2026-05-10') })
+})

@@ -191,3 +191,19 @@ export function monthsTo(start: number, target: number, monthly: number, contrib
   for (let i = 0; i <= 1200; i++) { if (value >= target - 1e-6) return i; value = value * (1 + monthly) + contribution }
   return null
 }
+
+/** Mülkü risk hesabına katar: yıllık %3 getiri ve %8 risk; borsalarla ilgisiz sayılır. */
+export function withProperty(plan: RiskPlan): RiskPlan {
+  if (plan.classes.some(c => c.name === PROPERTY)) return plan
+  return { ...plan, classes: [...plan.classes, { name: PROPERTY, expected: 0.03, risk: 0.08 }], correlation: [...plan.correlation.map(r => [...r, 0]), [...plan.classes.map(() => 0), 1]] }
+}
+
+export interface TargetRow { name: string; now: number; target: number; /** Hedefe gelmek için alınacak (artı) ya da azaltılacak (eksi) pay. */ gap: number }
+/** Sınıfların bugünkü ve hedef payı. Hedef yazılmamışsa null; hedefi olmayan sınıfın hedefi sıfırdır. */
+export function targetRows(plan: RiskPlan, weights: ReadonlyMap<string, number>): TargetRow[] | null {
+  const targets = new Map(plan.classes.flatMap(c => c.target ? [[c.name, c.target] as const] : []))
+  const total = [...weights.values()].reduce((s, v) => s + v, 0)
+  if (!targets.size || total <= 0) return null
+  return [...new Set([...targets.keys(), ...weights.keys()])].map(name => { const now = (weights.get(name) ?? 0) / total, target = targets.get(name) ?? 0; return { name, now, target, gap: target - now } })
+    .sort((a, b) => b.target - a.target || b.now - a.now)
+}

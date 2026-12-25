@@ -10,7 +10,9 @@ const months = z.number().int().min(1).max(600)
 export const riskPlanSchema = z.object({
   id: z.literal('risk'),
   riskFree: rate,
-  classes: z.array(z.object({ name: z.string().min(1).max(100), expected: rate, risk: num.min(0).max(10) })).min(1).max(40),
+  classes: z.array(z.object({ name: z.string().min(1).max(100), expected: rate, risk: num.min(0).max(10),
+    /** Sınıfın portföyde olması istenen payı, 0–1. */
+    target: num.min(0).max(1).optional() })).min(1).max(40),
   /** `classes` sırasıyla korelasyonlar. */
   correlation: z.array(z.array(num.min(-1).max(1)).max(40)).max(40),
   updatedAt: num,

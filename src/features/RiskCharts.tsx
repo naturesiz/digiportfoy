@@ -100,7 +100,10 @@ const FORMULAS: Array<[string, string]> = [
   ['Beta', 'Portföyün Nasdaq ile birlikte oynaması ÷ Nasdaq’ın kendi oynaması.'],
 ]
 export function FormulasCard() {
-  return <Card title="Nasıl hesaplanıyor?"><details><summary className="link">Hesapları göster</summary><div className="table-wrap"><table className="table"><tbody>{FORMULAS.map(([name, text]) => <tr key={name}><td><strong>{name}</strong><small>{text}</small></td></tr>)}</tbody></table></div></details></Card>
+  return <Card title="Nasıl hesaplanıyor?"><details><summary className="link">Hesapları göster</summary>
+    <p className="formula" role="img" aria-label="Risk payı eşittir ağırlık çarpı oynaklık çarpı korelasyon, bölü portföyün riski"><span>Risk payı =</span><span className="frac"><span>w × σ × ρ</span><span>σ<sub>p</sub></span></span></p>
+    <p className="field-hint">w: sınıfın portföydeki payı. σ: sınıfın oynaklığı. ρ: portföyün tamamıyla birlikte hareket etme derecesi. σ<sub>p</sub>: portföyün toplam riski.</p>
+    <div className="table-wrap"><table className="table"><tbody>{FORMULAS.map(([name, text]) => <tr key={name}><td><strong>{name}</strong><small>{text}</small></td></tr>)}</tbody></table></div></details></Card>
 }
 
 const BANDS = [[80, 'Kritik', 'badge-danger'], [60, 'Yüksek', 'badge-warning'], [30, 'Orta', 'badge-warning'], [0, 'Düşük', 'badge-success']] as const

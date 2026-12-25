@@ -12,9 +12,11 @@ import { openings, warnings } from '../engine/history'
 import { parseInput, percent, plain } from '../engine/numbers'
 import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
-import { classWeights, liraWeights, measuredRisk, monthlyTail, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, type CurrencyRisk, type RiskModel } from '../engine/risk'
+import { classWeights, liraWeights, measuredRisk, monthlyTail, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, withProperty, type CurrencyRisk, type RiskModel } from '../engine/risk'
 import { CurrencyDaysCard, GaugesCard } from './RiskCards'
 import { CorrelationCard, FormulasCard, ForwardCard, OpeningsCard, RiskReturnCard, SharesCard, ShockCard } from './RiskCharts'
+import { PROPERTY } from '../engine/types'
+import { TargetCard } from './TargetCard'
 import { stressTests } from '../engine/stress'
 
 const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
@@ -26,14 +28,15 @@ const inText = (v: number) => '%' + plain(v * 100, 1)
 export default function RiskScreen() {
   const { results, view, accounts, plans, unit, lira } = useData()
   const { show, convert } = useShow()
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(false), [property, setProperty] = useState(false)
   const last = results.at(-1), saved = plans.find(p => p.id === 'risk')
   const header = <AnalysisHeader title="Risk" subtitle={last && `${monthName(last.month)} kapanışındaki dağılıma göre${unit === 'TRY' ? '; oranlar dolar bazında' : ''}`}>{last && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>Varsayımlar</button>}</AnalysisHeader>
   if (!last || last.close <= 0) return <>{header}<Card><Empty title="Risk için bir ay kapanışı gerekiyor">Ayı kapatınca portföyünün riski burada çıkar.</Empty></Card></>
-  const plan = saved ?? startRiskPlan(), weights = classWeights(last, accounts)
+  const plan = saved ?? startRiskPlan(), weights = classWeights(last, accounts), all = property && last.property > 0
   const unknown = accounts.filter(a => a.tlShare === null && last.rows.some(r => r.accountId === a.id && r.close > 0))
   const currency: CurrencyRisk = { risk: usdTryVolatility, share: liraWeights(last, accounts, weights) }
-  const model = riskModel(plan, weights, currency)
+  const used = all ? withProperty(plan) : plan, spread = all ? new Map([...weights, [PROPERTY, last.property]]) : weights
+  const model = riskModel(used, spread, currency), worth = all ? last.close + last.property : last.close
   const measured = measuredRisk(results, plan.riskFree, nasdaqChange), shocks = stressTests(view.at(-1)!, accounts, unit)
   const score = v6Scores(results).map(s => s.score), tail = monthlyTail(results), year = results.slice(-12), house = plans.find(p => p.id === 'house')
   const liquid = (weights.get('Para piyasası') ?? 0) + (weights.get('Nakit') ?? 0), good = openings({ results, score, liquid, loanRate: house?.loanRate ?? null, money: show, percent })
@@ -49,26 +52,29 @@ export default function RiskScreen() {
       <p className="field-hint">Üstteki işaretlerden biri varsa bakmaya değer; hiçbiri tek başına karar değildir. Oranlar dolar bazında.</p></Card>
     <OpeningsCard list={good} />
     {model && 'risk' in model && <>
+      {last.property > 0 && <div className="controls"><div className="segmented" role="group" aria-label="Risk hesabına giren"><button type="button" aria-pressed={!property} onClick={() => setProperty(false)}>Yalnız portföy</button><button type="button" aria-pressed={property} onClick={() => setProperty(true)}>Mülk dahil</button></div></div>}
+      {all && <p className="field-hint">Mülk, yıllık %3 getiri ve %8 riskle, borsalardan bağımsız sayılır. Hedef ve uyarı kartlarına girmez.</p>}
       <div className="grid grid-2">
         <Stat label="Yıllık risk" hint={`Üç yılın ikisinde sonuç, beklentinin en çok ${inText(model.risk)} altında ya da üstünde kalır. Aylık ${inText(model.monthlyRisk)}.`}>{share(model.risk)}</Stat>
         <Stat label="Beklenen yıllık getiri" hint="Sınıf beklentilerinin ağırlıklı ortalaması"><Rate value={model.expected} /></Stat>
-        <Stat label="Kötü bir yılda" hint={`Yirmi yılda bir bundan da kötüsü olur; o zaman ortalama kayıp ${show(model.cvar95 * last.close)}.`}>{model.var95 > 0 ? <Money value={convert(-model.var95 * last.close)} signed /> : 'Kayıp beklenmiyor'}</Stat>
+        <Stat label="Kötü bir yılda" hint={`Yirmi yılda bir bundan da kötüsü olur; o zaman ortalama kayıp ${show(model.cvar95 * worth)}.`}>{model.var95 > 0 ? <Money value={convert(-model.var95 * worth)} signed /> : 'Kayıp beklenmiyor'}</Stat>
         <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}. Aylık karşılığı ${model.monthlySharpe === null ? '–' : plain(model.monthlySharpe, 2)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
       </div>
-      <SharesCard model={model} total={last.close} />
+      <SharesCard model={model} total={worth} />
+      <TargetCard plan={plan} weights={weights} />
       <Card title="Risk nereden geliyor?"><div className="table-wrap"><table className="table">
         <thead><tr><th>Sınıf</th><th className="n">Portföydeki pay</th><th className="n">Riskteki pay</th><th className="n">Payına göre</th><th className="n">Verim</th></tr></thead>
         <tbody>{model.parts.map(p => <tr key={p.name}><td><strong>{p.name}</strong></td><td className="n">{share(p.weight)}</td><td className="n">{share(p.contribution)}</td><Tint value={riskMultiple(p)} /><td className="n">{p.efficiency === null ? '–' : plain(p.efficiency, 2)}</td></tr>)}</tbody>
       </table></div>
         <p className="field-hint">Payına göre: riskteki pay ÷ portföydeki pay. 1’in üstündeki sınıf yer kapladığından çok risk taşır (kırmızı), altındaki riski azaltır (yeşil). Verim: risksiz oranın üstündeki beklenen getiri ÷ risk. {model.currencyShare < 0 ? `Dolar kuru bu dağılımda toplam riski ${inText(-model.currencyShare)} azaltıyor` : `Toplam riskin ${inText(model.currencyShare)} kadarı dolar kurundan geliyor`}; kurun 2020’den beri ölçülen yıllık oynaklığı {inText(usdTryVolatility)}.
           {unknown.length > 0 && ` TL payı yazılmamış hesaplar dolar sayıldı: ${unknown.map(a => a.name).join(', ')}.`}</p></Card>
-      <RiskReturnCard plan={plan} model={model} />
-      <CorrelationCard plan={plan} model={model} />
+      <RiskReturnCard plan={used} model={model} />
+      <CorrelationCard plan={used} model={model} />
       <GaugesCard model={model} measured={measured} />
-      <WeightCard key={last.month + plan.updatedAt} plan={plan} now={model} currency={currency} />
+      <WeightCard key={last.month + plan.updatedAt + property} plan={used} now={model} currency={currency} />
       {model.correlation !== null && <Card title="Hepsi birlikte hareket ederse risk ne olur?">
         <TimeChart kind="line" label="Korelasyona göre yıllık risk" format={v => plain(v, 1)} height={200}
-          points={LEVELS.map(level => { const risk = riskAtCorrelation(plan, weights, level, currency)!; return { label: plain(level, 1), value: risk * 100, tip: <><strong>{share(risk)}</strong>Korelasyon {plain(level, 1)}</> } })} />
+          points={LEVELS.map(level => { const risk = riskAtCorrelation(used, spread, level, currency)!; return { label: plain(level, 1), value: risk * 100, tip: <><strong>{share(risk)}</strong>Korelasyon {plain(level, 1)}</> } })} />
         <p className="field-hint">Yatayda sınıfların birlikte hareket etme derecesi, dikeyde yıllık risk (%). Bugünkü dağılımın ortalaması {plain(model.correlation, 2)}. 0,3’ün altı iyi dağılmış, 0,7’nin üstü neredeyse tek yatırım gibi davranır.
           {model.diversification !== null && ` Dağıtmanın katkısı ${plain(model.diversification, 2)}: 1 hiç yok, 1,3 ve üstü iyi.`}</p></Card>}
     </>}
@@ -145,7 +151,7 @@ function RiskDialog({ plan, missing, onClose }: { plan: RiskPlan; missing: strin
         if (!validCorrelation(correlation)) throw new Error('Korelasyonlar birbirini tutmuyor. Aynı şeyle birlikte hareket eden iki sınıf birbiriyle ters hareket edemez.')
         await savePlan({
           id: 'risk', riskFree: number(free, 'Risksiz getiri') / 100, correlation, updatedAt: Date.now(),
-          classes: names.map((name, i) => ({ name, expected: number(rows[i]!.expected, `${name} beklenen getirisi`) / 100, risk: number(rows[i]!.risk, `${name} riski`) / 100 })),
+          classes: names.map((name, i) => ({ name, expected: number(rows[i]!.expected, `${name} beklenen getirisi`) / 100, risk: number(rows[i]!.risk, `${name} riski`) / 100, ...plan.classes[i]?.target === undefined ? {} : { target: plan.classes[i].target } })),
         })
         toast('Kaydedildi'); onClose()
       })}>Kaydet</button></div>

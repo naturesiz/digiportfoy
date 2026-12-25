@@ -37,6 +37,17 @@ const change = (value: (month: string) => number | null) => (month: string) => {
 /** S&P 500'ün ay sonundan ay sonuna değişimi; temettü sayılmaz. */
 export const sp500Change = change(m => sp500[m] ?? null)
 export const goldChange = change(goldOunce)
+/** S&P 500'ün o günkü yaklaşık değeri: iki ay sonu arası düz çizgi. Yayınlanan son aydan sonrası o ayın değeridir. */
+export function sp500At(date: string): number | null {
+  const month = date.slice(0, 7), before = sp500[shiftMonth(month, -1)], after = sp500[month]
+  if (!before) return Object.values(sp500).at(-1)! && month > Object.keys(sp500).at(-1)! ? Object.values(sp500).at(-1)! : null
+  if (!after) return before
+  const days = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate()
+  return before + (after - before) * Number(date.slice(8)) / days
+}
+export const sp500Last = Object.keys(sp500).at(-1)!
+/** Ata altındaki saf altın, gram: 7,216 gram, binde 916,6. */
+export const ATA_GRAMS = 7.216 * 0.9166
 
 export function monthRange(from: string, to: string) {
   const list: string[] = []

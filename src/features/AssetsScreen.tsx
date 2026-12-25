@@ -12,7 +12,9 @@ import { parseInput, percent, plain } from '../engine/numbers'
 import { accountValues, computePositions, totals, type Position } from '../engine/positions'
 import { bitcoin } from '../engine/world'
 import { ClassesCard, ResultsCard } from './AssetCharts'
+import { AssetHistory, IndexCard, SectorField } from './AssetDetails'
 import { LedgerRow } from './LedgerRow'
+import { SectorsCard } from './SectorsCard'
 
 const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10)
 
@@ -43,7 +45,7 @@ export default function AssetsScreen() {
     <Card title="Eldeki ürünler">
       {open.length ? <Table positions={open} limit={limit} onSelect={setSelected} /> : <Empty title="Elde ürün yok">İlk alışını İşlemler ekranından yazabilirsin.</Empty>}
     </Card>
-    {positions.length > 1 && <><ClassesCard positions={positions} /><ResultsCard positions={positions} /></>}
+    {positions.length > 1 && <><ClassesCard positions={positions} /><SectorsCard positions={open} onSelect={setSelected} /><IndexCard positions={open} /><ResultsCard positions={positions} /></>}
     {closed.length > 0 && <Card title="Tamamı satılanlar"><Table positions={closed} onSelect={setSelected} closed /></Card>}
     <Reconcile />
     {pricing && <PriceDialog positions={open} onClose={() => setPricing(false)} />}
@@ -52,7 +54,7 @@ export default function AssetsScreen() {
 }
 
 function Table({ positions, closed, limit = '', onSelect }: { positions: Position[]; closed?: boolean; limit?: string; onSelect: (id: string) => void }) {
-  const { unit, months } = useData()
+  const { unit, months } = useData(), whole = positions.reduce((s, p) => s + (p.value ?? 0), 0)
   const each = (v: number) => amount(v, unit, Math.abs(v) < 1 ? 4 : 2)
   // Telefonda ürünün değeri ve kârı kaydırmadan görünür; kalanı ürüne dokununca açılır.
   const rest = closed ? 'n' : 'n wide'
@@ -63,7 +65,7 @@ function Table({ positions, closed, limit = '', onSelect }: { positions: Positio
       {!closed && <>
         <td className="n wide">{plain(p.quantity, 4)}</td>
         <td className="n wide"><Money value={p.cost} />{p.average !== null && <small>birim {each(p.average)}</small>}</td>
-        <td className="n"><Money value={p.value} />{p.value !== null && <small>fiyat {each(p.value / p.quantity)}</small>}{p.asset.priceDate && p.asset.priceDate < limit && <small>{dateName(p.asset.priceDate)}</small>}</td>
+        <td className="n"><Money value={p.value} />{p.value !== null && <small>fiyat {each(p.value / p.quantity)}</small>}{p.value !== null && whole > 0 && <small>payı %{plain(p.value / whole * 100, 1)}</small>}{p.asset.priceDate && p.asset.priceDate < limit && <small>{dateName(p.asset.priceDate)}</small>}</td>
         <td className="n wide"><Change change={lastChange(p.asset, months)} value={p.value} /></td>
         <td className="n"><Money value={p.unrealised} signed /><small><Rate value={p.unrealisedRate} /></small></td>
       </>}
@@ -108,6 +110,8 @@ function AssetDialog({ position: p, onClose }: { position: Position; onClose: ()
         <td className="n"><Money value={p.unrealised} unit={unit} signed /><small><Rate value={p.unrealisedRate} /></small></td><td className="n"><Money value={p.realised} unit={unit} signed /></td>
         <td className="n"><Money value={p.income} unit={unit} /></td><td className="n"><strong><Money value={p.total} unit={unit} signed /></strong></td></tr>)}</tbody>
     </table></div>
+    <AssetHistory asset={p.asset} />
+    <SectorField asset={p.asset} />
     <div className="list">{list.map(t => <LedgerRow key={t.id} t={t} />)}</div>
   </Dialog>
 }

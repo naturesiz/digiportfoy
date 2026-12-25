@@ -6,7 +6,7 @@ import { Card, Field, Money, Notice, NumberInput, Rate, Stat } from '../componen
 import { shiftMonth } from '../engine/months'
 import { compact, parseInput, percent, plain } from '../engine/numbers'
 import { ForecastCard, DepositCard } from './ForecastCards'
-import { euro, fairRates, FIRST_MONTH, goldGram, goldOunce, lastGoldMonth, longUsdTry, monthlyGold, monthRange, OUNCE, rateYears } from '../engine/world'
+import { ATA_GRAMS, euro, fairRates, FIRST_MONTH, goldGram, goldOunce, lastGoldMonth, longUsdTry, monthlyGold, monthRange, OUNCE, rateYears } from '../engine/world'
 
 const SPANS = [['60', 'Son 5 yıl'], ['120', 'Son 10 yıl'], ['', '1993’ten beri']] as const
 const FIRST_YEAR = Number(FIRST_MONTH.slice(0, 4))
@@ -19,8 +19,9 @@ export default function GoldScreen() {
   const months = monthRange(span ? shiftMonth(last, 1 - Number(span)) : FIRST_MONTH, last).flatMap(m => { const price = goldGram(m, unit); return price ? [{ month: m, price }] : [] })
   return <>
     <AnalysisHeader title="Altın ve kur" subtitle={`${monthName(last)} ayına kadar, ay ortalamalarıyla`} />
-    <div className="grid grid-3">
+    <div className="grid grid-tiles">
       <Stat label="Gram altın" hint={`Bir ons ${amount(now * OUNCE, unit)}`}>{amount(now, unit)}</Stat>
+      <Stat label="Ata altın, yaklaşık" hint="İçindeki 6,61 gram saf altının değeri; kuyumcunun fiyatı bunun biraz üstündedir">{amount(now * ATA_GRAMS, unit)}</Stat>
       <Stat label="Bir yılda" hint={before ? `${monthName(shiftMonth(last, -12))} ortalaması ${amount(before, unit)}` : ''}><Rate value={before ? now / before - 1 : null} /></Stat>
       <Stat label="USD/TL ve EUR/TL" hint={`Euro ${euro(last) ? plain(euro(last)!, 4) : '–'} dolar`}>{rate ? plain(rate, 2) : '–'}{rate && euro(last) ? ` ve ${plain(rate * euro(last)!, 2)}` : ''}</Stat>
     </div>
