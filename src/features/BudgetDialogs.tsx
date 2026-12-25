@@ -127,7 +127,7 @@ export function ImportBudgetDialog({ onClose }: { onClose: () => void }) {
     <p className="muted">Plan ve kayıt sayfaları okunur. Dosya cihazından çıkmaz. Yeni dosya önceki dosyanın yerine geçer; uygulamada yazdığın ve düzelttiğin kayıtlar kalır.</p>
     <Field label="Excel dosyası (.xlsx)">{id => <input id={id} type="file" accept=".xlsx" disabled={busy} onChange={e => { const f = e.target.files?.[0]; setFile(null); if (f) void run(async () => setFile(readBudgetSheets(await readXlsx(await f.arrayBuffer()), today))) }} />}</Field>
     {file && <Notice kind="info"><strong>{monthName(file.first)} – {monthName(file.last)}</strong><br />{plain(file.budgetItems.length)} kalem, {plain(file.budgetMonths.length)} aylık plan, {plain(file.budgetEntries.length)} kayıt.
-      {file.skipped > 0 && ` Tutarı boş ${plain(file.skipped)} satır alınmaz.`}{file.dropped.length > 0 && ` Geliri ve gideri tamamlanmamış aylar alınmaz: ${monthName(file.dropped[0]!)}${file.dropped.length > 1 ? ' ve sonrası' : ''}.`}</Notice>}
+      {file.skipped > 0 && ` Tutarı boş ${plain(file.skipped)} satır alınmaz.`}{file.dropped.length > 0 && ` Geliri ve gideri tamamlanmamış ayların kayıtları alınmaz: ${monthName(file.dropped[0]!)}${file.dropped.length > 1 ? ' ve sonrası' : ''}.`}</Notice>}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="actions"><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button>
       <button className="btn btn-primary" disabled={!file || busy} onClick={() => run(async () => { const kept = await applyBudget(file!); toast(kept ? `Yüklendi; elle değiştirdiğin ${kept} kayıt korundu` : 'Bütçe yüklendi'); onClose() })}>Yükle</button></div>

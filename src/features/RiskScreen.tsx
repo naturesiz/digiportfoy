@@ -3,7 +3,7 @@ import { monthName, useData, useShow } from '../app/data'
 import { toast } from '../app/toast'
 import { TimeChart } from '../components/charts'
 import { AnalysisHeader } from '../components/PlanForm'
-import { Card, Dialog, Empty, Field, Money, Notice, NumberInput, Rate, Stat } from '../components/ui'
+import { Card, Dialog, Empty, Field, Money, Notice, NumberInput, Rate } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { savePlan } from '../db/repo'
 import { nasdaqChange, usdTryVolatility } from '../engine/market'
@@ -16,6 +16,7 @@ import { classWeights, liraWeights, measuredRisk, monthlyTail, riskAtCorrelation
 import { CurrencyDaysCard, GaugesCard } from './RiskCards'
 import { CorrelationCard, FormulasCard, ForwardCard, OpeningsCard, RiskReturnCard, SharesCard, ShockCard } from './RiskCharts'
 import { PROPERTY } from '../engine/types'
+import { OutlookCard } from './OutlookCard'
 import { TargetCard } from './TargetCard'
 import { stressTests } from '../engine/stress'
 
@@ -26,7 +27,7 @@ const inText = (v: number) => '%' + plain(v * 100, 1)
 
 export default function RiskScreen() {
   const { results, view, accounts, plans, unit, lira } = useData()
-  const { show, convert } = useShow()
+  const { show } = useShow()
   const [editing, setEditing] = useState(false), [property, setProperty] = useState(false)
   const last = results.at(-1), saved = plans.find(p => p.id === 'risk')
   const header = <AnalysisHeader title="Risk" subtitle={last && `${monthName(last.month)} kapanışındaki dağılıma göre${unit === 'TRY' ? '; oranlar dolar bazında' : ''}`}>{last && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>Varsayımlar</button>}</AnalysisHeader>
@@ -45,20 +46,17 @@ export default function RiskScreen() {
     {header}
     {!saved && <Notice kind="info">Genel başlangıç varsayımları kullanılıyor. “Varsayımlar”dan kendi beklentini yazabilirsin.</Notice>}
     {missing.length > 0 && <Notice>{missing.join(', ')} için varsayım yok; toplam risk hesaplanamıyor. <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>Varsayım yaz</button></Notice>}
+    {model && 'risk' in model && <>
+      {last.property > 0 && <div className="controls"><div className="segmented" role="group" aria-label="Risk hesabına giren"><button type="button" aria-pressed={!property} onClick={() => setProperty(false)}>Yalnız portföy</button><button type="button" aria-pressed={property} onClick={() => setProperty(true)}>Mülk dahil</button></div></div>}
+      {all && <p className="field-hint">Mülk, yıllık %3 getiri ve %8 riskle, borsalardan bağımsız sayılır. Hedef ve uyarı kartlarına girmez.</p>}
+      <OutlookCard model={model} total={worth} riskFree={plan.riskFree} />
+    </>}
     <ForwardCard liquid={liquid} />
     <Card title="Erken uyarı"><div className="table-wrap"><table className="table"><tbody>{signs.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.text}</small></td>
       <td className="n"><span className={'badge ' + BADGE[s.state][0]}>{BADGE[s.state][1]}</span></td></tr>)}</tbody></table></div>
       <p className="field-hint">Üstteki işaretlerden biri varsa bakmaya değer; hiçbiri tek başına karar değildir. Oranlar dolar bazında.</p></Card>
     <OpeningsCard list={good} />
     {model && 'risk' in model && <>
-      {last.property > 0 && <div className="controls"><div className="segmented" role="group" aria-label="Risk hesabına giren"><button type="button" aria-pressed={!property} onClick={() => setProperty(false)}>Yalnız portföy</button><button type="button" aria-pressed={property} onClick={() => setProperty(true)}>Mülk dahil</button></div></div>}
-      {all && <p className="field-hint">Mülk, yıllık %3 getiri ve %8 riskle, borsalardan bağımsız sayılır. Hedef ve uyarı kartlarına girmez.</p>}
-      <div className="grid grid-2">
-        <Stat label="Yıllık risk" hint={`Üç yılın ikisinde sonuç, beklentinin en çok ${inText(model.risk)} altında ya da üstünde kalır. Aylık ${inText(model.monthlyRisk)}.`}>{share(model.risk)}</Stat>
-        <Stat label="Beklenen yıllık getiri" hint="Sınıf beklentilerinin ağırlıklı ortalaması"><Rate value={model.expected} /></Stat>
-        <Stat label="Kötü bir yılda" hint={`Yirmi yılda bir bundan da kötüsü olur; o zaman ortalama kayıp ${show(model.cvar95 * worth)}.`}>{model.var95 > 0 ? <Money value={convert(-model.var95 * worth)} signed /> : 'Kayıp beklenmiyor'}</Stat>
-        <Stat label="Riskin karşılığı (Sharpe)" hint={`0,5 orta, 1 ve üstü iyi. Risksiz oran ${inText(plan.riskFree)}. Aylık karşılığı ${model.monthlySharpe === null ? '–' : plain(model.monthlySharpe, 2)}.`}>{model.sharpe === null ? '–' : plain(model.sharpe, 2)}</Stat>
-      </div>
       <SharesCard model={model} total={worth} />
       <TargetCard plan={plan} weights={weights} />
       <Card title="Risk nereden geliyor?"><div className="table-wrap"><table className="table">

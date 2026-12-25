@@ -5,7 +5,7 @@ import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/P
 import { Card, Confirm, Empty, Field, Money, Notice, NumberInput, Stat } from '../components/ui'
 import { deleteLoan, saveLoan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
-import { loanResult, presentValue, type Instalment, type LoanCost } from '../engine/loans'
+import { DOLLAR_RISE, lifetimeCost, loanResult, presentValue, projectedRate, type Instalment, type LoanCost } from '../engine/loans'
 import { trCpi, usdTryRates } from '../engine/market'
 import { compact, parseInput, plain } from '../engine/numbers'
 import type { Loan } from '../engine/plans'
@@ -15,14 +15,14 @@ import { goldOunce, lastGoldMonth, OUNCE } from '../engine/world'
 const SPECS: ReadonlyArray<Spec<'name' | 'month' | 'principal' | 'monthlyRate' | 'months' | 'usdTry' | 'closed'>> = [
   { key: 'name', label: 'Adı', kind: 'text' }, { key: 'month', label: 'Çekildiği ay', kind: 'month', hint: 'İlk taksit bir sonraki ay' },
   { key: 'principal', label: 'Tutar, ₺', kind: 'number' }, { key: 'monthlyRate', label: 'Aylık faiz, %', kind: 'rate', hint: 'Vergiler dahil' },
-  { key: 'months', label: 'Vade, ay', kind: 'number' }, { key: 'usdTry', label: 'O günkü USD/TL', kind: 'number', empty: true, hint: 'Boşsa o ayın TCMB ortalaması' },
-  { key: 'closed', label: 'Erken kapatıldığı ay', kind: 'month', empty: true, hint: 'Vadesinde bitiyorsa boş bırak' },
+  { key: 'months', label: 'Vade, ay', kind: 'number' }, { key: 'usdTry', label: 'O günkü USD/TL', kind: 'number', empty: true, hint: 'Boşsa o ayın TCMB ortalaması', hide: t => t.month! > localToday().slice(0, 7) },
+  { key: 'closed', label: 'Erken kapatıldığı ay', kind: 'month', empty: true, hint: 'Vadesinde bitiyorsa boş bırak', hide: t => t.month! > localToday().slice(0, 7) },
 ]
 
 const goldUsd = (month: string) => { const ounce = goldOunce(month > lastGoldMonth ? lastGoldMonth : month); return ounce && ounce / OUNCE }
 const result = (loan: Loan, now: string, usdTry: number | null) => loanResult(loan, now, { rates: usdTryRates, usdTry, usCpi, trCpi, goldUsd })
-/** Taksit o ayın, bugünkü borç bugünün kuruyla çevrilir. */
-const rateFor = (month: string, now: string, usdTry: number | null) => month >= now ? usdTry : usdTryRates[month]?.average ?? usdTry
+/** Geçmiş taksit o ayın kuruyla, bugünkü borç bugünün, gelecek taksit yılda %25 artan kurla çevrilir. */
+const rateFor = (month: string, now: string, usdTry: number | null) => month > now ? usdTry && projectedRate(usdTry, now, month) : month === now ? usdTry : usdTryRates[month]?.average ?? usdTry
 const total = (list: Instalment[], pick: (x: Instalment) => number, unit: Unit, now: string, usdTry: number | null) =>
   list.reduce<number | null>((s, x) => { const rate = unit === 'TRY' ? 1 : rateFor(x.month, now, usdTry); return s === null || !rate ? null : s + pick(x) / rate }, 0)
 
@@ -47,11 +47,11 @@ export default function LoansScreen() {
 function LoanCard({ loan, now, usdTry, onEdit, onDelete }: { loan: Loan; now: string; usdTry: number | null; onEdit: () => void; onDelete: () => void }) {
   const { unit } = useData()
   const r = result(loan, now, usdTry)
-  const at = (month: string) => rateFor(month, now, usdTry)
+  const at = (month: string) => rateFor(month, now, usdTry), startRate = r.drawn ? r.usdTry : at(loan.month)
   const tl = (v: number, rate = usdTry) => <Money value={unit === 'TRY' ? v : rate ? v / rate : null} />
   const spent = (pick: (x: Instalment) => number, list: Instalment[]) => total(list, pick, unit, now, usdTry)
   const paid = r.rows.slice(0, r.paidCount), lastRate = paid.length ? at(paid.at(-1)!.month) : usdTry
-  const rows: Array<[string, string, LoanCost | null]> = unit === 'USD' ? [
+  const rows: Array<[string, string, LoanCost | null]> = !r.drawn ? [unit === 'USD' ? ['Dolar olarak', 'Her taksit kendi ayının tahmini kuruyla', lifetimeCost(loan, at)] : ['TL olarak', 'Enflasyon hesaba katılmadan', lifetimeCost(loan, () => 1)]] : unit === 'USD' ? [
     ['Dolar olarak', 'Her tutar kendi ayının kuruyla', r.usd], ['Dolar enflasyonu da düşülünce', 'Kredinin çekildiği ayın dolarıyla', r.realUsd],
   ] : [
     ['TL olarak', 'Enflasyon hesaba katılmadan', { received: loan.principal, paid: r.paidTl, left: r.balance, gain: loan.principal - r.paidTl - r.balance }],
@@ -59,18 +59,18 @@ function LoanCard({ loan, now, usdTry, onEdit, onDelete }: { loan: Loan; now: st
   ]
   // Gramlar, bugünkü altın fiyatıyla seçilen para birimine çevrilir.
   const gram = goldUsd(now), price = gram && (unit === 'USD' ? gram : usdTry && gram * usdTry), g = r.gold
-  if (g && price) rows.push(['Altın olarak', `Aldığın parayla altın alsaydın; ${plain(g.received, 1)} gram alır, ${plain(g.paid + g.left, 1)} gram öderdin`, { received: g.received * price, paid: g.paid * price, left: g.left * price, gain: g.gain * price }])
+  if (r.drawn && g && price) rows.push(['Altın olarak', `Aldığın parayla altın alsaydın; ${plain(g.received, 1)} gram alır, ${plain(g.paid + g.left, 1)} gram öderdin`, { received: g.received * price, paid: g.paid * price, left: g.left * price, gain: g.gain * price }])
   return <Card title={loan.name} action={<span><button className="btn btn-ghost btn-sm" aria-label={`${loan.name} kredisini düzenle`} onClick={onEdit}>Düzenle</button><button className="btn btn-ghost btn-sm" aria-label={`${loan.name} kredisini sil`} onClick={onDelete}>Sil</button></span>}>
-    <p className="muted" style={{ marginBottom: 'var(--space-4)' }}>{monthName(loan.month)}, {tl(loan.principal, r.usdTry)}, aylık %{plain(loan.monthlyRate * 100, 2)}, {loan.months} ay{r.usdTry ? `, kur ${plain(r.usdTry, 2)}` : ''}</p>
+    <p className="muted" style={{ marginBottom: 'var(--space-4)' }}>{monthName(loan.month)}, {tl(loan.principal, startRate)}, aylık %{plain(loan.monthlyRate * 100, 2)}, {loan.months} ay{startRate ? `, ${r.drawn ? '' : 'tahmini '}kur ${plain(startRate, 2)}` : ''}</p>
     <div className="grid grid-3">
-      <Stat label="Kalan borç" hint={r.closed ? `${r.paidCount} taksitten sonra, ${monthName(r.closed)} kapatıldı` : r.balance > 0 ? `${r.paidCount} / ${loan.months} taksit; ${monthName(r.endMonth)} biter` : 'Kapandı'}>{tl(r.balance)}</Stat>
-      <Stat label="Aylık taksit" hint={<>Toplam ödenen {unit === 'TRY' ? tl(r.paidTl) : <Money value={r.usd?.paid ?? null} />}{r.payoff > 0 && <>, {tl(r.payoff, lastRate)} kapatırken</>}</>}>{tl(r.payment, r.closed ? lastRate : usdTry)}</Stat>
+      <Stat label="Kalan borç" hint={!r.drawn ? `${monthName(loan.month)} ayında çekilecek; ${monthName(r.endMonth)} biter` : r.closed ? `${r.paidCount} taksitten sonra, ${monthName(r.closed)} kapatıldı` : r.balance > 0 ? `${r.paidCount} / ${loan.months} taksit; ${monthName(r.endMonth)} biter` : 'Kapandı'}>{tl(r.balance)}</Stat>
+      <Stat label="Aylık taksit" hint={!r.drawn ? 'İlk taksit' : <>Toplam ödenen {unit === 'TRY' ? tl(r.paidTl) : <Money value={r.usd?.paid ?? null} />}{r.payoff > 0 && <>, {tl(r.payoff, lastRate)} kapatırken</>}</>}>{tl(r.payment, !r.drawn ? at(r.rows[0]!.month) : r.closed ? lastRate : usdTry)}</Stat>
       {r.closed ? <Stat label="Ödenen faiz" hint={<>Vadesine kadar sürseydi <Money value={spent(x => x.interest, r.rows)} /></>}><Money value={spent(x => x.interest, paid)} /></Stat> : <Stat label="Toplam faiz" hint={<>Bugüne kadar <Money value={spent(x => x.interest, paid)} /></>}><Money value={spent(x => x.interest, r.rows)} /></Stat>}
     </div>
     <div className="table-wrap" style={{ marginTop: 'var(--space-4)' }}><table className="table">
-      <thead><tr><th>{r.balance > 0 ? 'Bugün kapatsan' : 'Kapandığında'}</th><th className="n">Sonuç</th><th className="n">Alınan</th><th className="n">Ödenen</th><th className="n">Kalan</th></tr></thead>
+      <thead><tr><th>{!r.drawn ? 'Vadesi bitince' : r.balance > 0 ? 'Bugün kapatsan' : 'Kapandığında'}</th><th className="n">Sonuç</th><th className="n">Alınan</th><th className="n">Ödenen</th><th className="n">Kalan</th></tr></thead>
       <tbody>{rows.map(([label, hint, c]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n"><Money value={c?.gain ?? null} signed /></td>{([c?.received, c?.paid, c?.left] as const).map((v, i) => <td key={i} className="n"><Money value={v ?? null} /></td>)}</tr>)}</tbody></table></div>
-    <p className="field-hint">Sonuç = alınan − ödenen − kalan. Artı ise kredi kazandırmış, eksi ise maliyet. Çizgi (–), o ayların kuru ya da enflasyonu bilinmiyor demektir.</p>
+    <p className="field-hint">Sonuç = alınan − ödenen − kalan. Artı ise kredi kazandırmış, eksi ise maliyet. Çizgi (–), o ayların kuru ya da enflasyonu bilinmiyor demektir.{unit === 'USD' && r.endMonth > now && ` Gelecek ayların kuru, dolar yılda %${plain(DOLLAR_RISE * 100, 0)} artar diye hesaplanır.`}</p>
     <InstalmentChart rows={r.closed ? r.rows.slice(0, r.paidCount) : r.rows} rate={at} />
     <details><summary className="btn btn-ghost btn-sm">Taksitler</summary><div className="table-wrap"><table className="table">
       <thead><tr><th>Ay</th><th className="n">Faiz</th><th className="n">Anapara</th><th className="n">Kalan</th></tr></thead>
@@ -93,8 +93,8 @@ function InstalmentChart({ rows, rate }: { rows: Instalment[]; rate: (month: str
 function Compare({ list, now, usdTry }: { list: Loan[]; now: string; usdTry: number | null }) {
   const { unit } = useData()
   const rows = list.map(loan => { const r = result(loan, now, usdTry), used = r.closed ? r.rows.slice(0, r.paidCount) : r.rows, interest = total(used, x => x.interest, unit, now, usdTry)
-    const principal = unit === 'TRY' ? loan.principal : r.usdTry ? loan.principal / r.usdTry : null
-    return { loan, r, interest, principal, gain: unit === 'TRY' ? r.realTl?.gain ?? null : r.usd?.gain ?? null } })
+    const first = r.drawn ? r.usdTry : rateFor(loan.month, now, usdTry), principal = unit === 'TRY' ? loan.principal : first ? loan.principal / first : null
+    return { loan, r, interest, principal, gain: !r.drawn ? null : unit === 'TRY' ? r.realTl?.gain ?? null : r.usd?.gain ?? null } })
   const max = Math.max(1, ...rows.map(x => (x.principal ?? 0) + (x.interest ?? 0)))
   return <Card title="Krediler yan yana">
     {rows.map(x => <div key={x.loan.id} className="bar-row"><span>{x.loan.name}</span><span className="split"><i style={{ width: `${(x.principal ?? 0) / max * 100}%` }} /><i className="second" style={{ width: `${(x.interest ?? 0) / max * 100}%` }} /></span><span className="num"><Money value={x.principal === null || x.interest === null ? null : x.principal + x.interest} /></span></div>)}

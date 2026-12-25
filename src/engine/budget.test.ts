@@ -53,13 +53,13 @@ const tracking: Sheet = [
   [null, null, day('2026-01-30'), 'income', 'Uydurma Maas', 105, null, 0, day('2026-02-01'), 'not'], [null, null, day('2026-02-03'), 'expenses', 'Uydurma Kira', 31, null, 0, day('2026-02-03')],
   [null, null, day('2026-02-04'), 'savings', 'Fon', null, null, 0, day('2026-02-04')], [null, null, day('2026-02-28'), 'income', 'Uydurma Maas', 115, null, 0, day('2026-03-01')],
 ]
-test('Excel bütçesi okunur; yarım kalan ay alınmaz, toplam satırları kalem olmaz', () => {
+test('Excel bütçesi okunur; yarım kalan ayın kaydı alınmaz, yılın kalan planı alınır, toplam satırları kalem olmaz', () => {
   const r = readBudgetSheets(new Map([['Plan', plan], ['Kayıt', tracking]]), '2026-05-01')
   expect(r.budgetItems.map(i => [i.name, i.kind])).toEqual([['Uydurma Maas', 'income'], ['Uydurma Kira', 'expense']])
-  expect(r).toMatchObject({ first: '2026-01', last: '2026-02', skipped: 1, dropped: ['2026-03', '2026-04'] })
+  expect(r).toMatchObject({ first: '2026-01', last: '2026-02', skipped: 1, dropped: ['2026-03'] })
   expect(r.budgetEntries.map(e => [e.date, e.month, e.amount, e.note])).toEqual([['2026-01-30', '2026-02', 105, 'not'], ['2026-02-03', '2026-02', 31, '']])
-  expect(r.budgetMonths.map(m => m.lines.map(l => l.amount))).toEqual([[100, 30], [110, 30]])
-  expect(r.budgetMonths.map(m => [m.received, m.tax])).toEqual([[3, 1], [undefined, 2]])
+  expect(r.budgetMonths.map(m => m.lines.map(l => l.amount))).toEqual([[100, 30], [110, 30], [120, 30], [30]])
+  expect(r.budgetMonths.map(m => [m.received, m.tax])).toEqual([[3, 1], [undefined, 2], [undefined, undefined], [undefined, undefined]])
   expect(() => readBudgetSheets(new Map([['Boş', [['x']]]]), '2026-05-01')).toThrow('bulunamadı')
 })
 test('yeni dosya eskisinin yerine geçer, elle yazılan ve düzeltilen kalır', () => {

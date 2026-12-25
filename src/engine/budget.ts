@@ -139,7 +139,8 @@ export interface BudgetImport extends BudgetData { first: string; last: string; 
 
 /**
  * Bütçe çalışma kitabını okur. Plan sayfasında her tür başlığının satırında ay tarihleri, altında kalemler vardır;
- * kayıt sayfasında Date, Type, Category, Amount sütunları. Geliri ve gideri birlikte yazılmış son aydan sonrası alınmaz.
+ * kayıt sayfasında Date, Type, Category, Amount sütunları. Geliri ve gideri birlikte yazılmış son aydan sonraki kayıtlar alınmaz;
+ * o yılın kalan aylarının planı alınır, çünkü yıllık özet bütün yılın bütçesiyle karşılaştırır.
  */
 export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string): BudgetImport {
   const stamp = Date.parse(day + 'T00:00:00Z'), items = new Map<string, BudgetItem>(), plans = new Map<string, Map<string, number>>()
@@ -189,11 +190,11 @@ export function readBudgetSheets(sheets: ReadonlyMap<string, Sheet>, day: string
   const complete = [...written].filter(([, k]) => k.has('income') && k.has('expense')).map(([m]) => m).sort().at(-1)
   const filled = [...plans].filter(([, p]) => p.size).map(([m]) => m).sort(), last = complete ?? filled.at(-1)
   if (!last) throw new Error('Bu dosyada tutar bulunamadı.')
-  const months = filled.filter(m => m <= last), kept = entries.filter(e => e.month <= last)
+  const months = filled.filter(m => m <= last.slice(0, 4) + '-12'), kept = entries.filter(e => e.month <= last)
   return {
     budgetItems: [...items.values()], budgetEntries: kept,
-    budgetMonths: months.map(month => ({ month, lines: [...plans.get(month)!].map(([itemId, amount]) => ({ itemId, amount })), ...dollars.get(month), updatedAt: stamp })),
-    first: [...months, ...kept.map(e => e.month)].sort()[0]!, last, skipped, dropped: [...new Set([...filled, ...entries.map(e => e.month)])].filter(m => m > last).sort(),
+    budgetMonths: months.map(month => ({ month, lines: [...plans.get(month)!].map(([itemId, amount]) => ({ itemId, amount })), ...month <= last ? dollars.get(month) : {}, updatedAt: stamp })),
+    first: [...months, ...kept.map(e => e.month)].sort()[0]!, last, skipped, dropped: [...new Set(entries.map(e => e.month))].filter(m => m > last).sort(),
   }
 }
 

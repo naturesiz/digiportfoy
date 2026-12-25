@@ -3,11 +3,11 @@ import { byNewest, planParts, runningBalance, type BudgetEntry, type BudgetItem 
 import { expenseGrowth, marginBuckets, type CashMonth } from './cashflow'
 import { goalProgress, goalYears } from './goal'
 import { oddMonths } from './history'
-import { accountResults, classMonths, classResults, computeMonths, shiftMonth } from './months'
+import { accountResults, classMonths, classResults, computeMonths, shiftMonth, splitFrom } from './months'
 import { planSchema, retirementPlanSchema, type GoalPlan } from './plans'
 import { lastChange, withPrevious } from './prices'
 import { growthTo, retirement, segments, wealthMonths, wealthPath } from './retirement'
-import { currencyDays, gauges, type RiskModel } from './risk'
+import { currencyDays, gauges, outlook, type RiskModel } from './risk'
 import type { Account, Asset, Month } from './types'
 import { bitcoin, depositBreakEven, FIRST_MONTH, goldOunce, homeGrowth, linearFit, longTrCpi, longUsCpi, longUsdTry, monthRange } from './world'
 
@@ -87,7 +87,7 @@ test('ay ay emeklilik yolu bölümlere ve paylara ayrılır', () => {
 test('hedefte yıllara ayrı getiri; ilk satır yılın kalan ayları', () => {
   const plan: GoalPlan = { id: 'goal', yearReturn: 0.1, monthlySaving: 100, yearRates: { '2027': 0 }, updatedAt: 1 }
   expect(planSchema.parse(plan)).toEqual(plan)
-  const years = goalYears({ month: '2026-10', close: 1000 }, plan, 3)
+  const years = goalYears({ month: '2026-10', close: 1000 }, plan, null, 3)
   expect(years.map(y => [y.year, y.months, y.rate])).toEqual([['2026', 2, 0.1], ['2027', 12, 0], ['2028', 12, 0.1]])
   expect(years[1]!.gain).toBeCloseTo(0)
   expect(years[1]!.close).toBeCloseTo(years[0]!.close + 1200)
@@ -119,4 +119,26 @@ test('bütçede her kayıttan sonra kalan ve planın parçaları', () => {
   expect(entries.toSorted(byNewest).map(e => e.id)).toEqual(['10', '9', '1'])
   expect(planParts(100, 130)).toEqual([100, 0, 30])
   expect(planParts(100, 40)).toEqual([40, 60, 0])
+})
+
+test('aylık ve yıllık tahmin aynı modelden çıkar', () => {
+  const { month: m, year } = outlook({ expected: 0.1, risk: 0.2, monthlyRisk: 0.2 / Math.sqrt(12), sharpe: 0.3, monthlySharpe: 0.3 / Math.sqrt(12) })
+  expect([year.low, year.high, year.bad]).toEqual([expect.closeTo(-0.1), expect.closeTo(0.3), expect.closeTo(-0.229)])
+  expect(year.lossChance).toBeCloseTo(0.3085, 3)
+  expect((1 + m.expected) ** 12).toBeCloseTo(1.1)
+  expect(m.lossChance).toBeGreaterThan(year.lossChance)
+})
+
+test('önümüzdeki yıllar son çalışma ayında biter', () => {
+  const plan: GoalPlan = { id: 'goal', yearReturn: 0, monthlySaving: 100, updatedAt: 1 }, last = { month: '2026-10', close: 1000 }
+  const years = goalYears(last, plan, '2028-03')
+  expect(years.map(y => [y.year, y.months, y.saved])).toEqual([['2026', 2, 200], ['2027', 12, 1200], ['2028', 3, 300]])
+  expect(goalYears(last, plan, '2026-10', 2)).toHaveLength(2)
+})
+
+test('sınıfların ayrı yazılmaya başladığı ay bulunur', () => {
+  const accounts = [{ id: 'eski', assetClass: 'Karma' }, { id: 'yeni', assetClass: 'BIST' }] as Account[]
+  const at = (key: string, rows: Array<[string, number]>) => ({ month: key, rows: rows.map(([accountId, close]) => ({ accountId, close })) }) as ReturnType<typeof computeMonths>[number]
+  expect(splitFrom([at('2025-12', [['eski', 10]]), at('2026-01', [['eski', 0], ['yeni', 10]])], accounts)).toBe('2026-01')
+  expect(splitFrom([at('2025-12', [['eski', 10]])], accounts)).toBeNull()
 })

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { TimeChart } from '../components/charts'
+import { usePeriod } from '../components/period'
 import { PieChart } from '../components/diagrams'
 import { Card, Empty, Money, Notice, PageHeader, Rate, Stat } from '../components/ui'
 import { useAction } from '../components/useAction'
@@ -21,7 +22,7 @@ import { PlansCard } from './PlansCard'
 export function TodayScreen() {
   const data = useData()
   const { results, view, today, meta, usdTry, unit, closeRate, transactions, assets, accounts } = data
-  const { error, busy, run } = useAction()
+  const { error, busy, run } = useAction(), period = usePeriod(view.map(r => r.month))
   const linked = useLiveQuery(() => db.sync.count()) === 1
   const last = results.at(-1)
   if (!last && !data.transactions.length) return <>
@@ -80,8 +81,8 @@ export function TodayScreen() {
       <PlansCard />
       <div className="grid grid-wide">
         {classes.length > 0 && <Card title="Neye yatırılı?"><PieChart label="Portföyün sınıflara dağılımı" slices={classes.toSorted((a, b) => b.close - a.close).map(c => ({ name: c.assetClass, value: c.close }))} format={v => amount(v, unit)} total={amount(now.close, unit)} /></Card>}
-        <Card title="Aylık getiri"><TimeChart kind="bars" label="Son 12 ayın getirisi" format={compact}
-          points={view.slice(-12).map(r => ({ label: shortMonth(r.month), value: r.result, tip: <><strong>{signedAmount(r.result, unit)}</strong>{percent(r.rate)}<br />{monthName(r.month)}</> }))} /></Card>
+        <Card title="Aylık getiri">{period.picker && <div className="controls spaced">{period.picker}</div>}<TimeChart kind="bars" label="Aylık getiri" format={compact}
+          points={view.filter(r => period.shows(r.month)).map(r => ({ label: shortMonth(r.month), value: r.result, tip: <><strong>{signedAmount(r.result, unit)}</strong>{percent(r.rate)}<br />{monthName(r.month)}</> }))} /></Card>
       </div>
     </>}
     {moved.length > 0 && <div className="grid grid-wide">

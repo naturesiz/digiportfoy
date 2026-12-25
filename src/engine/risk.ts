@@ -207,3 +207,27 @@ export function targetRows(plan: RiskPlan, weights: ReadonlyMap<string, number>)
   return [...new Set([...targets.keys(), ...weights.keys()])].map(name => { const now = (weights.get(name) ?? 0) / total, target = targets.get(name) ?? 0; return { name, now, target, gap: target - now } })
     .sort((a, b) => b.target - a.target || b.now - a.now)
 }
+
+/** Standart normal dağılımda x'in altında kalma olasılığı (Abramowitz ve Stegun 26.2.17). */
+function normalBelow(x: number) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x))
+  const tail = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+  return x > 0 ? 1 - tail : tail
+}
+export interface Outlook {
+  expected: number; risk: number; sharpe: number | null
+  /** Üç dönemin ikisinde sonuç bu aralıkta kalır. */
+  low: number; high: number
+  /** Yirmide bir bundan kötüsü ya da iyisi olur; `worst` o en kötülerin ortalaması. */
+  bad: number; worst: number; good: number
+  /** Dönemin ekside bitme olasılığı. */
+  lossChance: number
+}
+/** Numbers'taki Risk özetinin iki sütunu: önümüzdeki ay ve önümüzdeki yıl için beklenen kazanç ve kayıp. */
+export function outlook(model: Pick<RiskModel, 'expected' | 'risk' | 'monthlyRisk' | 'sharpe' | 'monthlySharpe'>): { month: Outlook; year: Outlook } {
+  const at = (expected: number, risk: number, sharpe: number | null): Outlook => ({
+    expected, risk, sharpe, low: expected - risk, high: expected + risk, bad: expected - 1.645 * risk, worst: expected - 2.063 * risk, good: expected + 1.645 * risk,
+    lossChance: risk > 0 ? normalBelow(-expected / risk) : expected < 0 ? 1 : 0,
+  })
+  return { month: at((1 + model.expected) ** (1 / 12) - 1, model.monthlyRisk, model.monthlySharpe), year: at(model.expected, model.risk, model.sharpe) }
+}
