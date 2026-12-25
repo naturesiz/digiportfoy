@@ -168,7 +168,8 @@ test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
   await expect(d.getByRole('alert')).toContainText('okunamadı')
   await d.getByLabel('Emeklilikte aylık harcama').fill('2.500')
   await d.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(page.getByText(/ayda 2\.500\s\$ için/)).toBeVisible()
+  await page.getByLabel('Ev alımı').selectOption('none')
+  await expect(page.getByText(/Emeklilikte ayda 2\.500\s\$ harcanır/)).toBeVisible()
 
   await page.goto('/#/analiz/simulasyon')
   await expect(page.getByText(/olasılıkla yeter/)).toBeVisible()
@@ -305,20 +306,31 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
 test('hedefe yakınlık, ev alınan yol, simülasyon denemesi, ürün sonuçları', async ({ page }) => {
   await demo(page)
   await page.goto('/#/analiz/emeklilik')
-  await page.getByRole('button', { name: 'Emekliliğe kadar' }).click()
+  await page.getByRole('group', { name: 'Zaman' }).getByRole('button', { name: 'Emekliliğe kadar' }).click()
   await page.getByRole('button', { name: 'Gereken katkı' }).click()
   await expect(page.getByRole('group', { name: 'Hedefi tutturmak için gereken aylık katkı' })).toBeVisible()
-  await page.getByRole('button', { name: 'Ev ve borç' }).click()
+  // Üç sayfa aynı seçimle, aynı sonucu gösterir.
+  await page.getByLabel('Ev alımı').selectOption({ index: 1 })
+  const answers = page.getByRole('navigation', { name: 'Aynı planın üç cevabı' })
+  await expect(answers.getByText(/olasılıkla yeter/)).toBeVisible()
+  const same = await answers.innerText()
+  for (const path of ['ev', 'simulasyon']) {
+    await page.goto('/#/analiz/' + path)
+    await expect.poll(() => answers.innerText()).toBe(same)
+  }
+  await page.goto('/#/analiz/ev')
+  await page.getByRole('heading', { name: 'Evin değeri ve borcu' }).click()
   await expect(page.locator('.legend').getByText('Kalan borç')).toBeVisible()
 
   await page.goto('/#/analiz/simulasyon')
+  await page.getByRole('heading', { name: 'Başka sayılarla dene' }).click()
   await page.getByLabel('Yıllık oynaklık denemesi').fill('900')
   await expect(page.getByRole('button', { name: 'Yeniden hesapla' })).toBeDisabled()
   await page.getByLabel('Yıllık oynaklık denemesi').fill('5')
   await page.getByRole('button', { name: 'Yeniden hesapla' }).click()
-  await expect(page.getByText(/oynaklık %5;/)).toBeVisible()
+  await expect(page.getByText('Şu an denediğin sayılar geçerli')).toBeVisible()
   await page.getByRole('button', { name: 'Plana dön' }).click()
-  await expect(page.getByText(/oynaklık %5;/)).toBeHidden()
+  await expect(page.getByText('Şu an denediğin sayılar geçerli')).toBeHidden()
 
   await page.goto('/#/varliklar')
   await page.getByRole('group', { name: 'Sonucun türü' }).getByRole('button', { name: 'Eldeki' }).click()
@@ -354,10 +366,12 @@ test('sınıflar ay ay, risk aralıkları, kendi senaryon, yıllara hedef ve tah
   await expect(page.getByRole('alert')).toBeVisible()
 
   await page.goto('/#/analiz/emeklilik')
+  await page.getByRole('heading', { name: 'Kendi senaryon' }).click()
   await page.getByLabel('Yıllık getiri denemesi, %').fill('-10')
   await expect(page.getByText('Para bu ay biter')).toBeVisible()
   await page.getByRole('button', { name: 'Plana dön' }).click()
   await page.getByRole('button', { name: 'O günün parası' }).click()
+  await page.getByRole('heading', { name: 'Ay ay ve yıl yıl portföy' }).click()
   await expect(page.getByText('O günün parasıyla; getiri enflasyonu da içerir.')).toBeVisible()
   await page.getByLabel('Ay ay gösterilen yıl').selectOption({ index: 2 })
   await expect(page.getByRole('group', { name: 'Seçilen yılın ayları' }).getByRole('row')).toHaveCount(13)

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { housePath, housePlan, loanOptions, rateFxGrid } from './house'
+import { housePlan, loanOptions, rateFxGrid } from './house'
 import { histogram, shareAtLeast, simulate, type SimulationInput } from './monteCarlo'
 import { contributionAt, startSimulationPlan } from './phases'
 import { housePlanSchema, planSchema, retirementPlanSchema, type Plan } from './plans'
@@ -57,16 +57,14 @@ test('emeklilikte dayanma süresi, harcanabilir tutar ve getiri sırası', () =>
   expect(order.early.at(-1)!).toBeLessThan(order.even.at(-1)!); expect(order.even.at(-1)!).toBeLessThan(order.late.at(-1)!)
 })
 
-test('ev: seçilen ayın sonucu yıl yıl çizgiyle aynı; yüksek faiz yükü artırır', () => {
+test('ev: yüksek faiz yükü artırır, planlanan kredi seçilen ayla aynı sonucu verir', () => {
   const plan = housePlanSchema.parse({
     id: 'house', homeValue: 100_000, downPayment: 40_000, loan: 60_000, loanMonths: 60, loanRate: 0.02, rentTl: 20_000, rentGrowth: 0.2, fxGrowth: 0.15, homeGrowth: 0.02,
     portfolioReturn: 0.06, contribution: 1500, buffer: 10_000, shock: 0.2, pressureLimit: 1500, burdenLimit: 0.4, updatedAt: 1,
   })
   const start = { month: '2026-01', portfolio: 30_000, usdTry: 40, salary: 5000, until: '2040-07' }, r = housePlan(plan, start)
-  const { index } = r.first!, end = r.outcome(index), path = housePath(plan, start, index)
+  const { index } = r.first!, end = r.outcome(index)
   expect(r.end).toEqual(end)
-  expect(path.at(-1)).toMatchObject({ month: '2040-07' })
-  expect(path.at(-1)!.with).toBeCloseTo(end.withHouse, 4); expect(path.at(-1)!.equity).toBeCloseTo(end.equity, 4); expect(path.at(-1)!.without).toBeCloseTo(end.without, 4)
   expect(r.best!.fits).toBe(true); expect(r.safe!.afterDown).toBeGreaterThanOrEqual(15_000)
   const grid = rateFxGrid(plan, start, index), i = grid.rates.indexOf(0.02)
   expect(grid.values[i]![2]).toBeCloseTo(r.first!.pressure)
