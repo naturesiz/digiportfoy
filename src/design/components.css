@@ -294,7 +294,7 @@ button.heat-cell { cursor: pointer; }
   .table .wide { display: none; }
   .narrow { display: block !important; }
   .table th:not(.wide):has(+ .wide), .table td:not(.wide):has(+ .wide) { padding-right: 0; }
-  .table .wide + .n:not(.wide) { padding-left: 4px; }
+  .table .wide + .n:not(.wide) { padding-left: var(--space-2); }
   /* Doldurulan tablolar telefonda yana kaymaz; her satır kendi kutusunda, her alan adıyla durur. */
   .stack-rows, .stack-rows tbody, .stack-rows tfoot { display: block; }
   .stack-rows thead { display: none; }
