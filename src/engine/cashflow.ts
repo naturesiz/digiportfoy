@@ -23,7 +23,7 @@ export function cashMonths(results: MonthResult[]): CashMonth[] {
   for (const r of results) {
     const { salary, expenses } = r.record
     if (salary === null || expenses === null) continue
-    const invest = r.record.statedReturn ?? r.result, saving = salary - expenses, cash = saving + invest
+    const invest = r.result, saving = salary - expenses, cash = saving + invest
     const recent = [...list.slice(-5).map(m => m.expenses), expenses], before = list.at(-1)
     list.push({
       month: r.month, salary, expenses, saving, invest, cash,

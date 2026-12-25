@@ -106,7 +106,7 @@ test('Bitcoin fiyatı hazır gelir; son değişim ay kapanışına göre yazar',
   await demo(page)
   await nav(page, 'Varlıklar')
   await page.getByRole('button', { name: /^ORNF/ }).first().click()
-  await expect(page.getByRole('dialog').getByText(/fiyatına göre [+-]\d/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/fiyatına göre [+-]%\d/)).toBeVisible()
 })
 
 test('şifreli yedek alınır, silinen kayıtlar geri gelir', async ({ page }) => {
@@ -137,7 +137,7 @@ test('getiri dönemleri ve iki skor görünür', async ({ page }) => {
   await expect(page.getByText('Son 12 ay', { exact: true })).toBeVisible()
   await nav(page, 'Analiz')
   const xirr = page.getByRole('row').filter({ hasText: 'Paranın yıllık getirisi' })
-  await expect(xirr.getByRole('cell').nth(1)).toHaveText(/^[+−-]?[\d.,]+%$/)
+  await expect(xirr.getByRole('cell').nth(1)).toHaveText(/^[+−-]?%[\d.,]+$/)
   await expect(page.getByText(/ABD enflasyonu/).last()).toBeVisible()
   await page.getByRole('navigation', { name: 'Analiz sayfaları' }).getByRole('link', { name: 'Skor', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Mevcut skor' })).toBeVisible()
@@ -168,7 +168,7 @@ test('plan varsayımları değiştirilir, kredi eklenir', async ({ page }) => {
   await expect(d.getByRole('alert')).toContainText('okunamadı')
   await d.getByLabel('Emeklilikte aylık harcama').fill('2.500')
   await d.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(page.getByText(/ayda 2\.500 \$ için/)).toBeVisible()
+  await expect(page.getByText(/ayda 2\.500\s\$ için/)).toBeVisible()
 
   await page.goto('/#/analiz/simulasyon')
   await expect(page.getByText(/olasılıkla yeter/)).toBeVisible()
@@ -224,6 +224,7 @@ test('nakit akışı ve geçmiş: dönem değişir, dayanıklılık denenir', as
   await page.getByLabel('Dönem', { exact: true }).selectOption('all')
   await expect(page.getByText('Eklenen para')).toBeVisible()
   await expect(page.getByText('Açıklanamayan fark')).toHaveCount(0)
+  await page.goto('/#/analiz/skor')
   await page.getByRole('group', { name: 'Her ayın skoru ve yatırım getirisi' }).press('ArrowLeft')
   await expect(page.locator('.chart-tip')).toContainText('Skor')
 })
@@ -259,7 +260,7 @@ test('tutarlar gizlenir, harcamada aranır, saat ve dağılım denenir', async (
     await page.goto('/#/' + path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await page.waitForTimeout(150)
-    expect((await pageText(page, path)).split('\n').filter(l => /\d ([$₺]|USD|TRY)/.test(l)), path).toEqual([])
+    expect((await pageText(page, path)).split('\n').filter(l => /\d\s([$₺]|USD|TRY)/.test(l)), path).toEqual([])
   }
   await page.reload()
   await page.getByRole('button', { name: 'Tutarları göster' }).filter({ visible: true }).click()
@@ -386,18 +387,20 @@ async function pageText(page: Page, path: string) {
 }
 test('para birimi her ekranda geçerlidir; Bugün planlara götürür', async ({ page }) => {
   await demo(page)
-  await expect(page.locator('.hero')).toHaveText(/ \$$/)
+  await expect(page.locator('.hero')).toHaveText(/\s\$$/)
   await page.getByRole('button', { name: 'TL', exact: true }).click()
-  await expect(page.locator('.hero')).toHaveText(/ ₺$/)
+  await expect(page.locator('.hero')).toHaveText(/\s₺$/)
   const paths = ['', 'varliklar', 'kapanis', 'analiz', 'analiz/nakit', 'analiz/gecmis', 'analiz/butce', 'analiz/skor', 'analiz/risk', 'analiz/emeklilik', 'analiz/simulasyon', 'analiz/ev', 'analiz/kredi', 'analiz/altin', 'analiz/harcama']
-  for (const [button, other] of [['TL', /\d \$/], ['Dolar', /\d ₺/]] as const) {
+  for (const [button, other] of [['TL', /\d\s\$/], ['Dolar', /\d\s₺/]] as const) {
     await page.goto('/#/')
     await page.getByRole('button', { name: button, exact: true }).click()
     for (const path of paths) {
       await page.goto('/#/' + path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.waitForTimeout(200)
-      const lines = (await pageText(page, path)).split('\n').filter(l => other.test(l))
+      // İşlem satırının küçük yazısı, kaydı girildiği para biriminde gösterir.
+      const entered = path === '' ? await page.locator('[data-entered]').allInnerTexts() : []
+      const lines = (await pageText(page, path)).split('\n').filter(l => other.test(l) && !entered.includes(l))
       // Yalnız ana toplamın ve son kart ekstresinin altında öbür birimdeki karşılığı da yazar.
       expect(lines.length, path + ': ' + lines.join(' | ')).toBeLessThanOrEqual(path === '' || path === 'analiz/harcama' ? 1 : 0)
     }

@@ -6,14 +6,13 @@ import { Card, Money, Stat } from '../components/ui'
 import { usCpi } from '../engine/cpi'
 import { monthsBetween } from '../engine/finance'
 import { lifePaths, type LifeMonth } from '../engine/life'
-import { compact, plain } from '../engine/numbers'
+import { compact, plain, points as asPoints } from '../engine/numbers'
 import { startSimulationPlan } from '../engine/phases'
 import type { RetirementPlan } from '../engine/plans'
 import { readiness, readinessAhead, type Retirement } from '../engine/retirement'
 import { useHouse } from './useHouse'
 
 const ratio = (v: number | null) => v === null ? '–' : '%' + plain(v * 100, 0)
-const points = (v: number) => `${v > 0 ? '+' : ''}${plain(v * 100, 1)} puan`
 
 /** Hedefe üç ayrı açıdan bakış: bugün, katkı durursa ve katkı sürerse; geçmişte ve ileride. */
 export function ReadinessCard({ plan, r }: { plan: RetirementPlan; r: Retirement }) {
@@ -40,8 +39,8 @@ export function ReadinessCard({ plan, r }: { plan: RetirementPlan; r: Retirement
         others={[{ name: 'Hiç eklemesen', values: shown.map(p => p.coast === null ? null : p.coast * 100) }, { name: 'O gün emekli olsan', values: shown.map(p => p.now === null ? null : p.now * 100) }]} />}
     <p className="field-hint">Bugünkü planına ve orta getiriye göre, enflasyon düşülmüş. %100, hedefe eşit para demektir; olasılık değildir. Geçmiş aylarda katkı, o aya kadarki 24 ayın ortalamasıdır.</p>
     {change && last && <><h3 className="section-title section-gap">Son ay ne değiştirdi? {monthName(change.to)}</h3><div className="table-wrap"><table className="table"><tbody>
-      {([['Portföyün değişmesi', change.portfolio], ['Bir ayın daha geçmesi', change.time], ['Ortalama katkının değişmesi', change.contribution]] as const).map(([name, v]) => <tr key={name}><td>{name}</td><td className="n">{points(v)}</td></tr>)}
-      <tr><td><strong>Toplam</strong></td><td className="n"><strong>{points(change.total)}</strong></td></tr></tbody></table></div></>}
+      {([['Portföyün değişmesi', change.portfolio], ['Bir ayın daha geçmesi', change.time], ['Ortalama katkının değişmesi', change.contribution]] as const).map(([name, v]) => <tr key={name}><td>{name}</td><td className="n">{asPoints(v)}</td></tr>)}
+      <tr><td><strong>Toplam</strong></td><td className="n"><strong>{asPoints(change.total)}</strong></td></tr></tbody></table></div></>}
   </Card>
 }
 
@@ -77,6 +76,6 @@ export function LifeCard({ plan, r }: { plan: RetirementPlan; r: Retirement }) {
       points={points.map(m => ({ label: m.month.slice(0, 4), value: convert(lines.pick(m)) ?? 0, tip: <><strong>Alırsan {show(total(m))}</strong>Portföy {show(m.liquid)}<br />Ev {show(m.home)}, borç {show(m.debt)}<br />Almazsan {show(m.without)}<br />{m.instalment > 0 && <>Taksit {show(m.instalment)}, ödemediğin kira {show(m.rent)}<br /></>}{age(m.month)} yaş, {monthName(m.month)}</> }))} />
     <div className="table-wrap" tabIndex={0} role="group" aria-label="Ev alınan ve alınmayan yolun karşılaştırması"><table className="table"><thead><tr><th /><th className="n">Almazsan</th><th className="n">Alırsan</th><th className="n wide">Evin borçsuz kısmı</th><th className="n">Fark</th></tr></thead>
       <tbody>{stops.map(([name, i]) => { const m = all[i] ?? end; return <tr key={name}><td><strong>{name}</strong><small>{monthName(m.month)}</small></td><td className="n">{show(m.without)}</td><td className="n">{show(m.liquid)}</td><td className="n wide">{show(m.home - m.debt)}</td><td className="n"><Money value={convert(total(m) - m.without)} signed /></td></tr> })}</tbody></table></div>
-    <p className="field-hint">{gone ? `Ev alırsan portföy ${monthName(gone.month)} ayında biter. ` : `Ev alırsan portföyün en az olduğu ay ${monthName(lowest.month)}: ${show(lowest.liquid)}. `}{goneWithout && `Almazsan ${monthName(goneWithout.month)} ayında biter. `}Bugünkü parayla ve enflasyon düşülmüş getiriyle. Emeklilikteki harcamanın kirayı içerdiği varsayılır; evin olunca kira cebinde kalır. “Alırsan” yalnız portföydür; “Fark” evin borçsuz kısmını da sayar. On yıldan sonra kira bugünkü parayla sabit sayılır. Ev satılmadıkça harcanabilir para değildir.</p>
+    <p className="field-hint">{gone ? `Ev alırsan portföy ${monthName(gone.month)} ayında biter. ` : `Ev alırsan portföyün en az olduğu ay ${monthName(lowest.month)}: ${show(lowest.liquid)}. `}{goneWithout && `Almazsan ${monthName(goneWithout.month)} ayında biter. `}Bugünkü parayla ve enflasyon düşülmüş getiriyle; Ev sayfası aynı yolu o ayın parasıyla ve ev planındaki getiriyle gösterdiği için oradaki tutarlar farklıdır. Emeklilikteki harcamanın kirayı içerdiği varsayılır; evin olunca kira cebinde kalır. “Alırsan” yalnız portföydür; “Fark” evin borçsuz kısmını da sayar. On yıldan sonra kira bugünkü parayla sabit sayılır. Ev satılmadıkça harcanabilir para değildir.</p>
   </Card>
 }

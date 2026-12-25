@@ -7,9 +7,8 @@ import { setMeta } from '../db/repo'
 import type { CpiLookup } from '../engine/cpi'
 import { balanceAfter, monthsBetween } from '../engine/finance'
 import { accountResults, classMonths, shiftMonth, type MonthResult } from '../engine/months'
-import { compact, plain } from '../engine/numbers'
+import { compact, share } from '../engine/numbers'
 
-const share = (v: number | null) => v === null ? '–' : plain(v * 100, 0) + '%'
 
 /** Hesap hesap: TL ve döviz payı, ayın ve yılın kârı, enflasyon düşülmüş hâli. */
 export function AccountsCard({ results, cpi }: { results: MonthResult[]; cpi: CpiLookup }) {
@@ -24,7 +23,7 @@ export function AccountsCard({ results, cpi }: { results: MonthResult[]; cpi: Cp
     <thead><tr><th>Hesap</th><th className="n">Değer</th><th className="n">TL payı</th><th className="n">Döviz payı</th><th className="n">Bu ay</th><th className="n">Enflasyon düşünce</th><th className="n">Yıl başından beri</th><th className="n">Enflasyon düşünce</th></tr></thead>
     <tbody>{list.map(({ account: a, ...g }) => {
       const monthReal = real(g.monthRate, month)
-      return <tr key={a.id}><td style={{ minWidth: 120 }}><strong>{a.name}</strong><small>{a.assetClass}</small></td><td className="n"><Money value={g.close} /></td><td className="n">{share(a.tlShare)}</td><td className="n">{share(a.tlShare === null ? null : 1 - a.tlShare)}</td>
+      return <tr key={a.id}><td style={{ minWidth: 120 }}><strong>{a.name}</strong><small>{a.assetClass}</small></td><td className="n"><Money value={g.close} /></td><td className="n">{share(a.tlShare, 0)}</td><td className="n">{share(a.tlShare === null ? null : 1 - a.tlShare)}</td>
         <td className="n"><Money value={g.month} signed /><small><Rate value={g.monthRate} /></small></td><td className="n">{monthReal === null ? '–' : <><Money value={monthReal * g.monthBase} signed /><small><Rate value={monthReal} /></small></>}</td>
         <td className="n"><Money value={g.year} signed /><small><Rate value={g.yearRate} /></small></td><td className="n"><Rate value={real(g.yearRate, year)} /></td></tr>
     })}</tbody></table></div>
@@ -44,7 +43,7 @@ export function ClassMonthsCard({ results }: { results: MonthResult[] }) {
     <div className="controls spaced"><div className="segmented" role="group" aria-label="Tabloda gösterilen">{VIEWS.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</div></div>
     <Matrix label="Sınıfların son ayları" corner="Sınıf" columns={months.map(m => ({ text: shortMonth(m) }))}
       rows={rows.map(r => ({ text: r.assetClass, cells: r.cells.map(c => ({
-        text: !c || view === 'rate' && c.rate === null ? '–' : view === 'rate' ? plain(c.rate! * 100, 1) + '%' : compact(view === 'close' ? c.close : c.result),
+        text: !c || view === 'rate' && c.rate === null ? '–' : view === 'rate' ? share(c.rate!, 1) : compact(view === 'close' ? c.close : c.result),
         tone: !c || view === 'close' ? 0 : view === 'rate' ? (c.rate ?? 0) * 10 : c.result / peak,
       })) }))} />
     <h3 className="section-title" style={{ marginTop: 'var(--space-5)' }}>Aylık kâr hangi sınıftan geldi?</h3>
@@ -80,6 +79,6 @@ export function ActiveCard({ groups }: { groups: Array<{ assetClass: string; clo
   return <Card title="Aktif ve pasif para">
     <div className="controls spaced" role="group" aria-label="Aktif yönettiğin sınıflar">{list.map(g => <button key={g.assetClass} type="button" className="chip" aria-pressed={active.includes(g.assetClass)}
       onClick={() => void setMeta(KEY, active.includes(g.assetClass) ? active.filter(a => a !== g.assetClass) : [...active, g.assetClass])}>{g.assetClass}</button>)}</div>
-    {own > 0 && <ShareBars full={1} items={[['Aktif', own], ['Pasif', total - own]].map(([label, v]) => ({ label: label as string, share: (v as number) / total, text: `${plain((v as number) / total * 100, 1)}% · ${amount(v as number, unit)}` }))} />}
+    {own > 0 && <ShareBars full={1} items={[['Aktif', own], ['Pasif', total - own]].map(([label, v]) => ({ label: label as string, share: (v as number) / total, text: `${share((v as number) / total, 1)} · ${amount(v as number, unit)}` }))} />}
     <p className="field-hint">Para ekleyip yönettiğin sınıflara dokun; kalanlar pasif sayılır. Seçim bu cihazda kalır.</p></Card>
 }

@@ -9,13 +9,12 @@ import { monthlyRate } from '../engine/finance'
 import { forwardRisk } from '../engine/forwardRisk'
 import type { Opening } from '../engine/history'
 import type { MonthResult } from '../engine/months'
-import { percent, plain } from '../engine/numbers'
+import { percent, plain, share } from '../engine/numbers'
 import type { RiskPlan } from '../engine/plans'
 import { retirement } from '../engine/retirement'
 import { measuredRisk, monthsTo, type RiskModel } from '../engine/risk'
 import { useHouse } from './useHouse'
 
-const share = (v: number) => '%' + plain(v * 100, 1)
 
 /** Dağılım ile riskin dağılımı yan yana; altında sınıf sınıf karşılaştırma ve üç büyük risk kaynağı. */
 export function SharesCard({ model, total }: { model: RiskModel; total: number }) {
@@ -61,8 +60,10 @@ export function CorrelationCard({ plan, model }: { plan: RiskPlan; model: RiskMo
 const DROPS = [0.2, 0.3, 0.4, 0.5]
 const strength = (left: number, buffer: number) => left >= buffer * 1.5 ? ['badge-success', 'Güçlü'] : left >= buffer ? ['badge-success', 'Yeterli'] : left > 0 ? ['badge-warning', 'Zayıf'] : ['badge-danger', 'Yetmiyor']
 /** Büyük bir düşüş: ne kadar sürede toparlanır, ev alımına ne yapar? */
-export function ShockCard({ expected, contribution }: { expected: number; contribution: number }) {
-  const { results } = useData(), { show } = useShow(), { plan, result } = useHouse()
+export function ShockCard({ expected, recent }: { expected: number; recent: number }) {
+  const { results, plans } = useData(), { show } = useShow(), { plan, result } = useHouse(), retire = plans.find(p => p.id === 'retirement')
+  // Emeklilik planı varsa iki sayfa aynı aylık katkıyla hesaplar.
+  const contribution = (retire && retirement(results, retire, usCpi, plans)?.contribution) ?? recent
   const [drop, setDrop] = useState(0.3)
   const now = results.at(-1)!.close, after = now * (1 - drop), monthly = monthlyRate(expected), back = monthsTo(after, now, monthly, contribution)
   const target = [100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000].find(v => v > now * 1.02), plainWay = target ? monthsTo(now, target, monthly, contribution) : null, shocked = target ? monthsTo(after, target, monthly, contribution) : null
@@ -71,7 +72,7 @@ export function ShockCard({ expected, contribution }: { expected: number; contri
     <div className="controls spaced"><div className="segmented" role="group" aria-label="Düşüş">{DROPS.map(d => <button key={d} type="button" aria-pressed={d === drop} onClick={() => setDrop(d)}>%{plain(d * 100, 0)}</button>)}</div></div>
     <div className="grid grid-3">
       <Stat label="Portföyün iner" hint={`Bugün ${show(now)}`}>{show(after)}</Stat>
-      <Stat label="Bugünkü yerine döner" hint={`Ayda ${show(contribution)} katkı ve yılda ${share(expected)} getiriyle`}>{back === null ? 'Dönmüyor' : back < 24 ? `${back} ayda` : `${plain(back / 12, 1)} yılda`}</Stat>
+      <Stat label="Bugünkü yerine döner" hint={`Ayda ${show(contribution)} katkı ve yılda ${share(expected)} getiriyle; enflasyon düşülmez`}>{back === null ? 'Dönmüyor' : back < 24 ? `${back} ayda` : `${plain(back / 12, 1)} yılda`}</Stat>
       {target && plainWay !== null && <Stat label={`${show(target)} hedefi`} hint={`Düşüş olmazsa ${plainWay} ay sonra`}>{shocked === null ? 'Ulaşılmıyor' : `${shocked - plainWay} ay gecikir`}</Stat>}
     </div>
     {plan && rows.length > 0 ? <><h3 className="section-title">Düşüş tam peşinattan önce gelirse</h3><div className="table-wrap"><table className="table">

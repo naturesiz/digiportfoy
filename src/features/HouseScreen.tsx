@@ -96,7 +96,7 @@ export default function HouseScreen() {
           <tr><td><strong>Portföy</strong></td><td className="n"><Money value={convert(end.without)} /></td><td className="n"><Money value={convert(end.withHouse)} /></td></tr>
           <tr><td><strong>Evin borçsuz değeri</strong><small>Değeri {show(end.homeValue)}, kalan borç {show(end.debt)}</small></td><td className="n">–</td><td className="n"><Money value={convert(end.equity)} /></td></tr>
           <tr><td><strong>Toplam</strong><small>Ev almazsan kira sürer</small></td><td className="n"><Money value={convert(end.without)} /></td><td className="n"><Money value={convert(end.withHouse + end.equity)} /></td></tr>
-        </tbody></table></div><p className="field-hint">Ev alınınca portföy en çok {monthName(end.lowestMonth)} ayında azalır: {show(end.lowest)}.</p></Card>
+        </tbody></table></div><p className="field-hint">Ev alınınca portföy en çok {monthName(end.lowestMonth)} ayında azalır: {show(end.lowest)}. Tutarlar o ayın parasıyladır, enflasyon düşülmez; hesap ev planına yazdığın yılda %{plain(plan.portfolioReturn * 100, 1)} getiri ve {start.contributionAt ? 'katkı evreleriyle' : `ayda ${show(plan.contribution)} katkıyla`} yapılır. Emeklilik sayfası bugünkü parayı ve kendi getiri varsayımını kullandığı için oradaki tutarlar farklıdır.</p></Card>
     </div>
     <div className="grid grid-3">
       <Stat label="İlk taksit" hint="Kur arttıkça dolar karşılığı düşer">{show(m.payment)}</Stat>

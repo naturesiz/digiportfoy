@@ -6,11 +6,9 @@ import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Rate, Stat } from '../components/ui'
 import { contributionBase, drawdowns, growth, lossFrequency, monthsUnder, oddMonths, rollingSharpe, rollingVolatility, wealthSteps } from '../engine/history'
 import { propertyIds } from '../engine/months'
-import { compact, percent, plain } from '../engine/numbers'
+import { compact, percent, plain, share } from '../engine/numbers'
 import { yearPeriods } from '../engine/periods'
 import { startRiskPlan } from '../engine/risk'
-import { monthlyScores } from '../engine/score'
-import { ScoreScatter } from './ScoreMaps'
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
@@ -27,7 +25,6 @@ export default function HistoryScreen() {
   const often = lossFrequency(view), falls = drawdowns(view).toReversed(), low = Math.min(...view.map(r => r.drawdown))
   const six = rollingVolatility(view, 6), twelve = new Map(rollingVolatility(view, 12).map(v => [v.month, v.value]))
   const riskFree = (plans.find(p => p.id === 'risk') ?? startRiskPlan()).riskFree, sharpe = rollingSharpe(results, riskFree)
-  const scores = new Map(monthlyScores(results).map(s => [s.month, s])), pairs = results.flatMap(r => { const s = scores.get(r.month); return s && r.rate !== null ? [{ month: r.month, score: s.score, rate: r.rate }] : [] })
   const odd = oddMonths(results, percent), under = monthsUnder(view)
   const biggest = Math.max(0.001, ...view.map(r => Math.abs(r.rate ?? 0)))
   return <>
@@ -47,8 +44,8 @@ export default function HistoryScreen() {
     </Card>
     <Card title="Ay ay getiri">
       <Matrix label="Aylık getiriler" corner="Ay" columns={years.map(y => ({ text: y.year }))}
-        rows={[...MONTHS.map((text, i) => ({ text, cells: years.map(y => { const rate = y.months[i]?.rate ?? null; return { text: rate === null ? '–' : plain(rate * 100, 1) + '%', tone: (rate ?? 0) / biggest } }) })),
-          { text: 'Yıl', cells: years.map(y => ({ text: y.total.rate === null ? '–' : plain(y.total.rate * 100, 1) + '%', tone: (y.total.rate ?? 0) / biggest / 3 })) }]} />
+        rows={[...MONTHS.map((text, i) => ({ text, cells: years.map(y => { const rate = y.months[i]?.rate ?? null; return { text: rate === null ? '–' : share(rate, 1), tone: (rate ?? 0) / biggest } }) })),
+          { text: 'Yıl', cells: years.map(y => ({ text: y.total.rate === null ? '–' : share(y.total.rate, 1), tone: (y.total.rate ?? 0) / biggest / 3 })) }]} />
     </Card>
     <Card title="Kontrol edilecek aylar">{odd.length ? <><div className="table-wrap"><table className="table"><tbody>{odd.slice(0, 8).map(o => <tr key={o.month + o.text}><td><strong>{monthName(o.month)}</strong></td><td>{o.text}</td></tr>)}</tbody></table></div>
       {odd.length > 8 && <details><summary className="link">Öteki {odd.length - 8} kayıt</summary><div className="table-wrap"><table className="table"><tbody>{odd.slice(8).map(o => <tr key={o.month + o.text}><td><strong>{monthName(o.month)}</strong></td><td>{o.text}</td></tr>)}</tbody></table></div></details>}
@@ -70,12 +67,11 @@ export default function HistoryScreen() {
     </Card>
     {six.length > 1 && <Card title="Oynaklık, yıllık %">
       <TimeChart kind="line" label="Son 6 ve 12 ayın oynaklığı" name="Son 6 ay" format={v => plain(v, 0)} others={[{ name: 'Son 12 ay', values: six.map(v => { const n = twelve.get(v.month); return n === undefined ? null : n * 100 }) }]}
-        points={six.map(v => ({ label: shortMonth(v.month), value: v.value * 100, tip: <><strong>{plain(v.value * 100, 1)}%</strong>{twelve.has(v.month) && <>Son 12 ay {plain(twelve.get(v.month)! * 100, 1)}%<br /></>}{monthName(v.month)}</> }))} />
+        points={six.map(v => ({ label: shortMonth(v.month), value: v.value * 100, tip: <><strong>{share(v.value, 1)}</strong>{twelve.has(v.month) && <>Son 12 ay {share(twelve.get(v.month)!, 1)}<br /></>}{monthName(v.month)}</> }))} />
       <p className="field-hint">Aylık getirilerin dalgalanması. Yükseliyorsa portföy daha sert inip çıkıyor.</p></Card>}
     {sharpe.length > 1 && <Card title="Riskin karşılığı, son 12 ay (Sharpe)">
       <TimeChart kind="line" label="Son 12 ayın Sharpe oranı" format={v => plain(v, 1)} points={sharpe.map(v => ({ label: shortMonth(v.month), value: v.value, tip: <><strong>{plain(v.value, 2)}</strong>{monthName(v.month)}</> }))} />
       <p className="field-hint">1 ve üstü iyi, 0’ın altı risksiz getiriden kötü. Dolar bazında; risksiz oran %{plain(riskFree * 100, 1)}.</p></Card>}
-    <ScoreScatter pairs={pairs} />
   </>
 }
 
@@ -83,7 +79,7 @@ export default function HistoryScreen() {
 function GrowthCard() {
   const { view, unit } = useData(), [by, setBy] = useState<'month' | 'year'>('month')
   const list = growth(view, by), whole = growth(view, 'year'), add = (key: 'saving' | 'outside' | 'result') => whole.reduce((s, g) => s + g[key], 0), total = add('saving') + add('outside') + add('result')
-  const rows = [['Maaştan artan', add('saving')], ['Dışarıdan eklenen', add('outside')], ['Yatırım', add('result')]] as const
+  const rows = [['Maaştan artan', add('saving')], ['Dışarıdan eklenen, dışarıda kalan düşülmüş', add('outside')], ['Yatırım', add('result')]] as const
   return <Card title="Portföyü büyüten ne?">
     <div className="controls spaced"><div className="segmented" role="group" aria-label="Büyümenin dönemi">{([['month', 'Ay ay'], ['year', 'Yıl yıl']] as const).map(([key, name]) => <button key={key} type="button" aria-pressed={by === key} onClick={() => setBy(key)}>{name}</button>)}</div></div>
     <StackChart label="Portföyü büyüten kaynaklar" height={240} format={compact} names={rows.map(r => r[0])} colors={['cat-1', 'cat-4', 'cat-3']}

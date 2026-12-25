@@ -187,6 +187,17 @@ button.nav-item { border: 0; background: none; text-align: left; }
 .dialog::backdrop { background: rgba(10, 10, 12, 0.42); }
 .dialog h2 { font-size: var(--text-xl); }
 .table-wrap { overflow-x: auto; margin: 0 calc(var(--space-5) * -1); padding: 0 var(--space-5); position: relative; }
+/* Yana kayan tabloda ilk sütun yerinde kalır; sağda gölge varsa devamı var demektir. */
+@media (max-width: 600px) {
+  .table-wrap {
+    background: linear-gradient(to left, var(--c-surface) 40%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--c-border-strong), transparent) right / 16px 100% no-repeat scroll;
+  }
+  .table-wrap > .table:not(.stack-rows) { border-collapse: separate; border-spacing: 0; }
+  .table-wrap > .table:not(.stack-rows) tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; background: var(--c-surface); }
+  .table-wrap > .table:not(.stack-rows) tr > :first-child:not([colspan]), .table-wrap > .matrix th:first-child { box-shadow: calc(var(--space-5) * -1) 0 0 var(--c-surface); }
+  .table-wrap > .matrix th:first-child { z-index: 1; }
+}
 .table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .table th { text-align: left; font-weight: var(--weight-medium); color: var(--c-text-3); font-size: var(--text-xs); padding: var(--space-2) var(--space-3) var(--space-2) 0; border-bottom: 1px solid var(--c-border-strong); white-space: nowrap; vertical-align: bottom; }
 .table td { padding: var(--space-3) var(--space-3) var(--space-3) 0; border-bottom: 1px solid var(--c-border); vertical-align: middle; }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { amount, monthName, shortMonth, signedAmount, useData } from '../app/data'
 import { PieChart, StackChart } from '../components/diagrams'
 import { Card, Money, Rate } from '../components/ui'
-import { compact } from '../engine/numbers'
+import { compact, share } from '../engine/numbers'
 import type { Position } from '../engine/positions'
 import { bySpan } from '../engine/trades'
 import { shiftMonth } from '../engine/months'
@@ -25,8 +25,8 @@ export function ResultsCard({ positions }: { positions: Position[] }) {
 }
 
 /** Eldeki ürünler sınıflarına göre toplanır. */
-export function ClassesCard({ positions }: { positions: Position[] }) {
-  const { unit } = useData(), groups = new Map<string, { value: number; cost: number; other: number }>()
+export function ClassesCard({ positions, onSelect }: { positions: Position[]; onSelect: (id: string) => void }) {
+  const { unit } = useData(), [chosen, setChosen] = useState<string | null>(null), groups = new Map<string, { value: number; cost: number; other: number }>()
   for (const p of positions) {
     const g = groups.get(p.asset.assetClass) ?? { value: 0, cost: 0, other: 0 }
     if (p.unrealised !== null && p.quantity > 0) { g.value += p.value!; g.cost += p.cost! }
@@ -34,11 +34,17 @@ export function ClassesCard({ positions }: { positions: Position[] }) {
   }
   const list = [...groups].toSorted((a, b) => b[1].value - a[1].value), held = list.filter(([, g]) => g.value > 0)
   if (held.length < 2) return null
+  const [picked, whole] = held.find(([name]) => name === chosen) ?? held[0]!
+  const inside = positions.filter(p => p.asset.assetClass === picked && p.quantity > 0 && p.value !== null).toSorted((a, b) => b.value! - a.value!)
   return <Card title="Sınıflara göre"><div className="split">
-    <PieChart label="Eldeki ürünlerin sınıflara dağılımı" slices={held.map(([name, g]) => ({ name, value: g.value }))} format={v => amount(v, unit)} total={amount(held.reduce((s, [, g]) => s + g.value, 0), unit)} />
+    <PieChart label="Eldeki ürünlerin sınıflara dağılımı" slices={held.map(([name, g]) => ({ name, value: g.value }))} format={v => amount(v, unit)} total={amount(held.reduce((s, [, g]) => s + g.value, 0), unit)} picked={picked} onPick={setChosen} />
     <div className="table-wrap"><table className="table"><thead><tr><th>Sınıf</th><th className="n">Eldeki kâr/zarar</th><th className="n">Satış ve temettü</th></tr></thead>
       <tbody>{list.map(([name, g]) => <tr key={name}><td><strong>{name}</strong></td><td className="n"><Money value={g.value - g.cost} signed /><small><Rate value={g.cost > 0 ? g.value / g.cost - 1 : null} /></small></td><td className="n"><Money value={g.other} signed /></td></tr>)}</tbody></table></div>
-  </div></Card>
+  </div>
+    <h3 className="section-title section-gap">{picked}, {inside.length} ürün</h3>
+    <div className="list">{inside.map(p => <button className="list-row list-row-link" style={{ border: 0, background: 'none' }} key={p.asset.id} onClick={() => onSelect(p.asset.id)}><span className="grow" style={{ textAlign: 'left' }}><strong>{p.asset.ticker}</strong><span className="subtle small">sınıfın {share(p.value! / whole.value)} kadarı</span></span>
+      <span className="num" style={{ textAlign: 'right' }}><strong>{amount(p.value!, unit)}</strong>{p.unrealised !== null && <span className="small"><Money value={p.unrealised} signed /> <Rate value={p.unrealisedRate} /></span>}</span></button>)}</div>
+    <p className="field-hint">Halkadaki bir sınıfa dokununca o sınıfın ürünleri görünür.</p></Card>
 }
 
 /** Yıllara ya da aylara göre alış, satış ve temettü tutarları. */

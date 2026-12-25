@@ -4,7 +4,7 @@ import { TimeChart } from '../components/charts'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Field, Money, Notice, NumberInput, Rate, Stat } from '../components/ui'
 import { shiftMonth } from '../engine/months'
-import { compact, parseInput, percent, plain } from '../engine/numbers'
+import { compact, parseInput, percent, plain, share } from '../engine/numbers'
 import { ForecastCard, DepositCard } from './ForecastCards'
 import { ATA_GRAMS, euro, fairRates, FIRST_MONTH, goldGram, goldOunce, lastGoldMonth, longUsdTry, monthlyGold, monthRange, OUNCE, rateYears } from '../engine/world'
 
@@ -76,7 +76,7 @@ function FairCard() {
     <p className="field-hint">{monthName(from)} ayındaki kur, Türkiye ile ABD enflasyonunun farkı kadar artsaydı {monthName(end.month)} ayında {plain(end.fair, 2)} olurdu; gerçeği {plain(end.actual, 2)}. Dolar buna göre {gap < 0 ? 'ucuz' : 'pahalı'}, fark {percent(gap)}. Sonuç seçtiğin başlangıç yılına çok bağlıdır; kurun gideceği yeri söylemez.</p>
     <details><summary className="btn btn-ghost btn-sm">Yıl yıl</summary><div className="table-wrap" tabIndex={0} role="group" aria-label="Yıllara göre kur"><table className="table">
       <thead><tr><th>Yıl</th><th className="n">TL enflasyonu</th><th className="n">Dolar enflasyonu</th><th className="n">Enflasyona göre kur</th><th className="n">Gerçek kur</th><th className="n">Fark</th><th className="n">Cari denge, GSYH</th></tr></thead>
-      <tbody>{years.map(y => <tr key={y.year}><td><strong>{y.year}</strong><small>{monthName(y.month).split(' ')[0]}</small></td><td className="n">{y.turkey === null ? '–' : plain(y.turkey * 100, 1) + '%'}</td><td className="n">{y.america === null ? '–' : plain(y.america * 100, 1) + '%'}</td>
+      <tbody>{years.map(y => <tr key={y.year}><td><strong>{y.year}</strong><small>{monthName(y.month).split(' ')[0]}</small></td><td className="n">{y.turkey === null ? '–' : share(y.turkey, 1)}</td><td className="n">{y.america === null ? '–' : share(y.america, 1)}</td>
         <td className="n">{plain(y.fair, 2)}</td><td className="n">{plain(y.actual, 2)}</td><td className="n"><Rate value={y.actual / y.fair - 1} /></td><td className="n">{y.balance === null ? '–' : <Rate value={y.balance / 100} />}</td></tr>)}</tbody></table></div></details>
   </Card>
 }

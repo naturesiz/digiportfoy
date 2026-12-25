@@ -31,7 +31,7 @@ export function forwardRisk(d: ForwardInput): ForwardRisk {
     { label: 'Maaşın gidere yetmemesi', weight: 0.1, level: level(d.shortMonths, 0, 3), text: d.shortMonths ? `Arka arkaya ${d.shortMonths} ay` : 'Son ay yetti' },
     { label: 'Giderin hızlı artması', weight: 0.1, level: level(d.expenseGrowth, 0.05, 0.25), text: d.expenseGrowth === null ? 'Altı ayın gideri gerekiyor' : `Son üç ay, önceki üç aya göre ${p(d.expenseGrowth, true)}` },
     { label: 'Evin emekliliği geriye çekmesi', weight: 0.1, level: home(d.divergence, 0.05, 0.25), text: !d.hasHouse ? 'Ev planı yok' : d.divergence === null ? 'Hesaplanamıyor' : d.divergence > 0 ? `Toplam varlık ${p(-d.divergence, true)}` : 'Ev alınca toplam varlık azalmıyor' },
-    { label: 'Getirinin dalgalanması', weight: 0.05, level: level(d.volatility, 0.12, 0.35), text: d.volatility === null ? 'Geçmiş kısa' : `Yıllık oynaklık ${p(d.volatility)}` },
+    { label: 'Getirinin dalgalanması', weight: 0.05, level: level(d.volatility, 0.12, 0.35), text: d.volatility === null ? 'Geçmiş kısa' : `Son 12 ayın yıllık oynaklığı ${p(d.volatility)}` },
   ]
   const missing = sources.filter(s => s.level === null).map(s => s.label)
   return { sources, missing, total: missing.length ? null : sources.reduce((s, x) => s + x.weight * x.level!, 0) }

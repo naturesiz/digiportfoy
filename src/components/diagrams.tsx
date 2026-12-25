@@ -111,7 +111,7 @@ export function PieChart({ slices, label, format, total, picked, onPick }: { sli
       const from = slices.slice(0, i).reduce((a, x) => a + x.value, 0) / sum * round, size = s.value / sum * round, gap = slices.length > 1 ? 1 : 0
       return <circle key={s.name} cx={50} cy={50} r={r} fill="none" stroke={paint(s, i)} strokeWidth={picked === s.name ? 20 : 16} onClick={onPick && (() => onPick(s.name))} strokeDasharray={`${Math.max(0.3, size - gap)} ${round}`} strokeDashoffset={-from} transform="rotate(-90 50 50)" />
     })}</svg>
-    <ul>{slices.map((s, i) => <li key={s.name}><i style={{ background: paint(s, i) }} />{onPick ? <button type="button" className="link-btn" aria-pressed={picked === s.name} onClick={() => onPick(s.name)}>{s.name}</button> : <span className="grow">{s.name}</span>}<span className="num">{format(s.value)}</span><strong className="num">%{Math.round(s.value / sum * 100)}</strong></li>)}
+    <ul>{slices.map((s, i) => <li key={s.name}><i style={{ background: paint(s, i) }} />{onPick ? <button type="button" className="link-btn" aria-pressed={picked === s.name} onClick={() => onPick(s.name)}>{s.name}</button> : <span className="grow">{s.name}</span>}<span className="num">{format(s.value)}</span><strong className="num">{s.value > 0 && s.value / sum < 0.005 ? '<%1' : `%${Math.round(s.value / sum * 100)}`}</strong></li>)}
       <li className="pie-total"><i /><span className="grow">Toplam</span><strong className="num">{total}</strong><span /></li></ul>
   </div>
 }

@@ -117,6 +117,23 @@ export function expenseMonths(months: ExpenseMonth[], rates: Readonly<Record<str
 export const hasSpending = (m: ExpenseMonth) => m.rows.some(r => r.kind === 'spend')
 
 /** Verilen ayların gerçekleşen giderini bir alana göre toplar; en büyük önce. */
+/** Aynı kart sahibi kimi dökümde büyük, kiminde küçük harfle yazılır; tek yazılışta birleşir. */
+export const tidyHolders = (months: ExpenseMonth[]): ExpenseMonth[] => months.map(m => ({ ...m, rows: m.rows.map(r => r.holder ? { ...r, holder: tidyName(r.holder) } : r) }))
+const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr').replace(/(^|[\s-])\p{L}/gu, c => c.toLocaleUpperCase('tr'))
+
+const INSTALMENT = /\s*(?:[\d.,]+ TL'lik işlemin )?\d+\/\d+\s*taksidi$/i
+/** Bir alışverişin aylara bölünmüş taksitleri tek satırda toplanır; `parts` kaç taksidin toplandığıdır. */
+export function purchases<T extends Pick<ExpenseRow, 'text' | 'date' | 'installment'> & { own: number }>(rows: T[]): Array<T & { parts: number }> {
+  const list = new Map<string, T & { parts: number }>()
+  rows.forEach((r, i) => {
+    const written = INSTALMENT.test(r.text), part = written || r.installment !== null
+    // Aynı gün aynı yerden iki ayrı taksitli alışveriş karışmasın diye toplam tutar ya da taksit sayısı da anahtardadır.
+    const key = part ? [r.date, r.text.replace(/\d+\/\d+\s*taksidi$/i, ''), r.installment?.split('/')[1]].join('|') : String(i), seen = list.get(key)
+    if (seen) { seen.own += r.own; seen.parts++ } else list.set(key, { ...r, text: r.text.replace(INSTALMENT, ''), parts: part ? 1 : 0 })
+  })
+  return [...list.values()]
+}
+
 export function expensesBy(months: ExpenseMonth[], key: 'category' | 'holder' | 'card', rates: Readonly<Record<string, MonthRate>>) {
   const groups = new Map<string, { label: string; tl: number; usd: number | null; count: number }>()
   for (const m of months) {

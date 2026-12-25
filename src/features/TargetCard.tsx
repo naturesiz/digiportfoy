@@ -5,11 +5,10 @@ import { PairBars } from '../components/charts'
 import { Card, Dialog, Field, Notice, NumberInput } from '../components/ui'
 import { useAction } from '../components/useAction'
 import { savePlan } from '../db/repo'
-import { parseInput, plain } from '../engine/numbers'
+import { parseInput, plain, share } from '../engine/numbers'
 import type { RiskPlan } from '../engine/plans'
 import { targetRows } from '../engine/risk'
 
-const share = (v: number) => plain(v * 100, 1) + '%'
 /** Bundan küçük fark için alım satım değmez. */
 const CLOSE = 0.02
 

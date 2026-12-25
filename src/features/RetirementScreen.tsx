@@ -6,7 +6,7 @@ import { Card, Empty, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { usCpi } from '../engine/cpi'
 import { monthsBetween } from '../engine/finance'
-import { compact, plain } from '../engine/numbers'
+import { compact, plain, share } from '../engine/numbers'
 import type { RetirementPlan } from '../engine/plans'
 import { housePlan } from '../engine/house'
 import { shiftMonth } from '../engine/months'
@@ -47,7 +47,7 @@ export default function RetirementScreen() {
           <p className="muted">Orta getiriyle {show(main.projected)} birikir; ayda {show(plan.monthlySpend)} için {show(main.required)} gerekir. Hesap {plan.endAge} yaşına kadardır.</p>
         </Card>
         <div className="grid grid-3">
-          <Stat label="Bugünkü gidere kaç yıl yeter?" hint={r.expenses ? `Getiri olmasa; son 12 ay gideri ${show(r.expenses)}` : 'Son 12 ayın gideri eksik'}>{r.runway === null ? '–' : plain(r.runway, 1) + ' yıl'}</Stat>
+          <Stat label="Bugünkü gidere kaç yıl yeter?" hint={r.expenses ? `Getiri olmasa; son 12 ay gideri bugünkü parayla ${show(r.expenses)}` : 'Son 12 ayın gideri eksik'}>{r.runway === null ? '–' : plain(r.runway, 1) + ' yıl'}</Stat>
           <Stat label="Hedef harcamaya kaç yıl yeter?" hint="Getiri olmasa, bugün emekli olsan">{plain(r.targetRunway, 1)} yıl</Stat>
           <Stat label="Hesaba giren aylık katkı" hint={phased ? 'Katkı evrelerinden' : plan.contribution === null ? 'Son 24 ayın ortalaması' : 'Planda yazdığın'}>{show(r.contribution)}</Stat>
         </div>
@@ -55,9 +55,9 @@ export default function RetirementScreen() {
           <thead><tr><th />{NAMES.map((n, i) => <th key={n} className="n">{n}, %{plain(plan.returns[i]! * 100, 1)}</th>)}</tr></thead>
           <tbody>{([
             ['Birikecek', 'Emeklilik ayında', c => show(c.projected)], ['Gereken', 'Emeklilik ayında', c => show(c.required)],
-            ['Karşılama', 'Birikecek ÷ gereken', c => c.ratio === null ? '–' : plain(c.ratio * 100, 0) + '%'],
+            ['Karşılama', 'Birikecek ÷ gereken', c => c.ratio === null ? '–' : share(c.ratio, 0)],
             ['Gereken aylık katkı', 'Hedefi tam tutturmak için', c => c.contribution === null ? '–' : show(c.contribution)],
-            ['Hiç eklemesen', 'Bugünkü portföy tek başına gerekenin ne kadarı', c => c.coast === null ? '–' : plain(c.coast * 100, 0) + '%'],
+            ['Hiç eklemesen', 'Bugünkü portföy tek başına gerekenin ne kadarı', c => c.coast === null ? '–' : share(c.coast, 0)],
             ['Bugün emekli olsan gereken', 'Aynı harcamayla', c => show(c.requiredNow)],
           ] as Array<[string, string, (c: RetirementCase) => string]>).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td>{r.cases.map((c, i) => <td key={i} className="n">{value(c)}</td>)}</tr>)}</tbody>
         </table></div></Card>
@@ -75,7 +75,7 @@ export default function RetirementScreen() {
 }
 
 function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; paths: Array<ReturnType<typeof wealthPath>> }) {
-  const { results, plans, loans, usdTry, unit } = useData()
+  const { results, plans, loans, usdTry } = useData()
   const { show, convert } = useShow()
   const ratio = (v: number | null) => v === null ? '–' : '%' + plain(v * 100, 0), ageAt = (m: string) => plain(Math.floor(monthsBetween(plan.birth, m) / 12), 0)
   const house = plans.find(p => p.id === 'house'), last = results.at(-1)!
@@ -98,7 +98,7 @@ function Details({ plan, r, paths }: { plan: RetirementPlan; r: Retirement; path
       <p className="field-hint">%4 kuralı: birikmesi beklenen paranın her yıl %4’ünü çekersen ayda {show(four)} eder; istediğin harcama{plan.pension > 0 ? ', emekli maaşı düşünce,' : ''} {show(Math.max(0, plan.monthlySpend - plan.pension))}. Bu kural 30 yıllık emeklilikler için bulunmuş kaba bir ölçüdür.</p></Card>
     <Card title="Hangi harcama ve getiride para yeter?"><Matrix label="Aylık harcama ve yıllık getiriye göre karşılama oranı" corner="Aylık harcama / getiri"
       columns={grid.returns.map((v, i) => ({ text: '%' + plain(v * 100, 1), current: i === 4 }))}
-      rows={grid.spends.map((v, i) => ({ text: compact(convert(v) ?? 0) + (unit === 'TRY' ? ' ₺' : ' $'), current: i === 3, cells: grid.ratio[i]!.map(x => ({ text: ratio(x), tone: x === null ? 1 : (x - 1) * 2.5 })) }))} />
+      rows={grid.spends.map((v, i) => ({ text: show(v), current: i === 3, cells: grid.ratio[i]!.map(x => ({ text: ratio(x), tone: x === null ? 1 : (x - 1) * 2.5 })) }))} />
       <p className="field-hint">Birikecek paranın gerekene oranı; %100 ve üstü yeter. Çerçeveli kutu senin planın.</p></Card>
     <div className="grid grid-wide">
       <Card title="Bir şey değişirse"><div className="table-wrap"><table className="table"><thead><tr><th>Değişiklik</th><th className="n">Karşılama</th><th className="n">Fark</th></tr></thead><tbody>

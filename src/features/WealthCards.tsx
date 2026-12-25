@@ -4,7 +4,7 @@ import { ShareBars, TimeChart } from '../components/charts'
 import { Card, Field, Notice, NumberInput, Stat } from '../components/ui'
 import { monthsBetween } from '../engine/finance'
 import { shiftMonth } from '../engine/months'
-import { compact, parseInput, plain } from '../engine/numbers'
+import { compact, parseInput, plain, share } from '../engine/numbers'
 import { startSimulationPlan } from '../engine/phases'
 import type { RetirementPlan } from '../engine/plans'
 import { growthTo, retirementCase, segments, wealthMonths, type Retirement } from '../engine/retirement'
@@ -54,7 +54,7 @@ export function SegmentsCard({ plan, r }: { plan: RetirementPlan; r: Retirement 
       <tbody>{list.map(s => <tr key={s.from}><td style={{ minWidth: 150 }}><strong>{s.name}</strong><small>{monthName(s.from)} ile {monthName(s.to)} arası, {spanName(s.months)}</small></td><td className="n">{show(s.open)}</td><td className="n">{show(s.flow / s.months)}<small>{s.flow < 0 ? 'çekilir' : 'eklenir'}</small></td><td className="n">{show(s.gain)}</td><td className="n"><strong>{s.close > 0 ? show(s.close) : 'Bitti'}</strong></td></tr>)}</tbody></table></div>
       <p className="field-hint">Orta getiriyle, bugünkü parayla. Katkının değişeceği dönemleri aşağıdaki Katkı evrelerinden eklersin.</p></Card>}
     {way && limit && <Card title={`${plain(limit)} dolara nasıl ulaşırsın?`}>
-      <ShareBars full={1} items={([['Bugünkü portföy', way.start], ['Ekleyeceğin', way.added], ['Getiri', way.gained]] as const).map(([label, v]) => { const total = way.start + way.added + way.gained; return { label, share: Math.max(0, v / total), text: `${plain(v / total * 100, 0)}% · ${show(v)}` } })} />
+      <ShareBars full={1} items={([['Bugünkü portföy', way.start], ['Ekleyeceğin', way.added], ['Getiri', way.gained]] as const).map(([label, v]) => { const total = way.start + way.added + way.gained; return { label, share: Math.max(0, v / total), text: `${share(v / total, 0)} · ${show(v)}` } })} />
       <p className="field-hint">Orta getiriyle {monthName(way.month)} ayında, bugünkü doların değeriyle.</p></Card>}
   </>
 }

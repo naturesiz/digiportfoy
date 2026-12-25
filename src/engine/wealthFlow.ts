@@ -44,7 +44,7 @@ export function wealthFlow(results: MonthResult[], rates: FlowRates, prices: Cpi
   for (const r of list) {
     const flow = rates.average(r.month), end = rates.end(r.month), open = rates.end(previous.month) ?? end
     if (flow === null || end === null || open === null) return null
-    const k = flow * real(r.month), salary = r.record.salary ?? 0, expenses = r.record.expenses ?? 0, invest = r.record.statedReturn ?? r.result
+    const k = flow * real(r.month), salary = r.record.salary ?? 0, expenses = r.record.expenses ?? 0, invest = r.result
     // Portföye giren para maaştan artandan çoksa kalanı dışarıdan gelmiş, azsa portföyün dışında kalmıştır.
     const outside = r.contribution - r.withdrawal - (salary - expenses), gap = r.close - previous.close - (r.contribution - r.withdrawal) - invest
     if (r === first) sum.start = previous.close * open * real(previous.month)

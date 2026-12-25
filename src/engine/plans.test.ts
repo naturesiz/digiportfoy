@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { cashMonths, cashSummary } from './cashflow'
-import { expenseMonths, expensesBy, readExpenseCsv } from './expenses'
+import { expenseMonths, expensesBy, purchases, readExpenseCsv, tidyHolders } from './expenses'
 import { balanceAfter, payment } from './finance'
 import { goalProgress } from './goal'
 import { housePlan } from './house'
@@ -163,4 +163,15 @@ test('kart dökümü: iade düşülür, borç ödemesi ve gelecek taksit sayılm
   expect(mar).toMatchObject({ tl: 0, planned: 300 })
   expect(expensesBy(p.months, 'category', rates)).toEqual([{ label: 'Market', tl: 800.5, usd: jan!.usd, count: 2 }])
   expect(readExpenseCsv('Tarih,Açıklama\n2026-01-01,x', '2026-02', 1).errors[0]).toContain('Tutar (TL)')
+})
+
+it('bir alışverişin taksitleri toplanır, iki ayrı alışveriş karışmaz', () => {
+  const row = (text: string, own: number, installment: string | null = null) => ({ text, own, installment, date: '2025-03-04' })
+  const list = purchases([row("OKUL 600 TL'lik işlemin 1/3 taksidi", 200), row("OKUL 600 TL'lik işlemin 2/3 taksidi", 200), row("OKUL 90 TL'lik işlemin 1/3 taksidi", 30), row('SİGORTA', 10, '1/6'), row('SİGORTA', 10, '2/6'), row('MARKET', 5), row('MARKET', 5)])
+  expect(list.map(p => [p.text, p.own, p.parts])).toEqual([['OKUL', 400, 2], ['OKUL', 30, 1], ['SİGORTA', 20, 2], ['MARKET', 5, 0], ['MARKET', 5, 0]])
+})
+it('büyük harfle yazılmış kart sahibi aynı kişidir', () => {
+  const row = (holder: string | null) => ({ date: '', text: 'x', amount: 1, category: null, card: null, holder, installment: null, kind: 'spend' as const })
+  const [m] = tidyHolders([{ month: '2025-03', rows: [row('ÖRNEK  İSİM'), row('Örnek İsim'), row(null)], updatedAt: 1 }])
+  expect(m!.rows.map(r => r.holder)).toEqual(['Örnek İsim', 'Örnek İsim', null])
 })

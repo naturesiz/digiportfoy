@@ -17,7 +17,7 @@ export function scoreMonths(results: MonthResult[], cash: CashMonth[], old: Mont
   const c = find(cash), o = find(old), v = find(v6)
   return results.map(r => ({
     month: r.month, old: o(r.month), v6: v(r.month), cash: c(r.month),
-    growth: r.open > 0 ? r.close / r.open - 1 : null, gain: r.open > 0 ? (r.record.statedReturn ?? r.result) / r.open : null,
+    growth: r.open > 0 ? r.close / r.open - 1 : null, gain: r.open > 0 ? r.result / r.open : null,
     expense: rise[at.get(r.month) ?? -1] ?? null,
   }))
 }

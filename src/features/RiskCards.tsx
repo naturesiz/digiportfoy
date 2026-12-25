@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useShow } from '../app/data'
 import { Card, Field, Notice, NumberInput, Stat } from '../components/ui'
-import { parseInput, plain } from '../engine/numbers'
+import { parseInput, plain, share } from '../engine/numbers'
 import { currencyDays, gauges, type MeasuredRisk, type RiskModel } from '../engine/risk'
 
 const BADGE = { good: ['badge-success', 'İyi'], fair: ['badge-warning', 'Orta'], poor: ['badge-danger', 'Zayıf'] } as const
 /** Her göstergenin değeri, iyi aralığı ve bugünkü yeri. */
 export function GaugesCard({ model, measured }: { model: RiskModel; measured: MeasuredRisk | null }) {
   return <Card title="Göstergeler iyi aralıkta mı?"><div className="table-wrap"><table className="table"><tbody>{gauges(model, measured).map(g => <tr key={g.label}>
-    <td><strong>{g.label}</strong><small>{g.range}</small></td><td className="n">{g.percent ? plain(g.value * 100, 1) + '%' : plain(g.value, 2)}</td>
+    <td><strong>{g.label}</strong><small>{g.range}</small></td><td className="n">{g.percent ? share(g.value, 1) : plain(g.value, 2)}</td>
     <td className="n"><span className={'badge ' + BADGE[g.state][0]}>{BADGE[g.state][1]}</span></td></tr>)}</tbody></table></div>
     <p className="field-hint">Aralıklar Numbers dosyandaki Risk sayfasından ve genel kabullerden; kesin sınır değildir.</p></Card>
 }

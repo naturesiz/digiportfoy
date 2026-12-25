@@ -8,7 +8,7 @@ import { useAction } from '../components/useAction'
 import { savePrices } from '../db/repo'
 import { rateOn } from '../engine/market'
 import { lastChange, type PriceChange } from '../engine/prices'
-import { parseInput, percent, plain } from '../engine/numbers'
+import { parseInput, percent, plain, share, sign } from '../engine/numbers'
 import { accountValues, computePositions, totals, type Position } from '../engine/positions'
 import { bitcoin } from '../engine/world'
 import { ClassesCard, ResultsCard } from './AssetCharts'
@@ -45,7 +45,7 @@ export default function AssetsScreen() {
     <Card title="Eldeki ürünler">
       {open.length ? <Table positions={open} limit={limit} onSelect={setSelected} /> : <Empty title="Elde ürün yok">İlk alışını İşlemler ekranından yazabilirsin.</Empty>}
     </Card>
-    {positions.length > 1 && <><ClassesCard positions={positions} /><SectorsCard positions={open} onSelect={setSelected} /><IndexCard positions={open} /><ResultsCard positions={positions} /></>}
+    {positions.length > 1 && <><ClassesCard positions={positions} onSelect={setSelected} /><SectorsCard positions={open} onSelect={setSelected} /><IndexCard positions={open} /><ResultsCard positions={positions} /></>}
     {closed.length > 0 && <Card title="Tamamı satılanlar"><Table positions={closed} onSelect={setSelected} closed /></Card>}
     <Reconcile />
     {pricing && <PriceDialog positions={open} onClose={() => setPricing(false)} />}
@@ -58,18 +58,21 @@ function Table({ positions, closed, limit = '', onSelect }: { positions: Positio
   const each = (v: number) => amount(v, unit, Math.abs(v) < 1 ? 4 : 2)
   // Telefonda ürünün değeri ve kârı kaydırmadan görünür; kalanı ürüne dokununca açılır.
   const rest = closed ? 'n' : 'n wide'
+  // Hiçbir üründe karşılığı olmayan sütun yer kaplamasın.
+  const moved = !closed && positions.some(p => lastChange(p.asset, months)), paid = positions.some(p => p.income !== 0), sold = closed || positions.some(p => p.realised !== 0)
   return <div className="table-wrap"><table className="table">
-    <thead><tr><th>Ürün</th>{!closed && <><th className="n wide">Adet</th><th className="n wide">Maliyet</th><th className="n">Değer</th><th className="n wide">Son değişim</th><th className="n">Kâr/zarar</th></>}<th className={rest}>Satıştan</th><th className={rest}>Temettü</th><th className={rest}>Toplam</th></tr></thead>
+    <thead><tr><th>Ürün</th>{!closed && <><th className="n wide">Adet</th><th className="n wide">Maliyet</th><th className="n">Değer</th><th className="n wide">Pay</th>{moved && <th className="n wide">Son değişim</th>}<th className="n">Kâr/zarar</th></>}{sold && <th className={rest}>Satıştan</th>}{paid && <th className={rest}>Temettü</th>}{(sold || paid) && <th className={rest}>Toplam</th>}</tr></thead>
     <tbody>{positions.map(p => <tr key={p.asset.id}>
       <td><button className="cell-link" onClick={() => onSelect(p.asset.id)}>{p.asset.ticker}<small>{p.asset.name}</small>{!closed && <small className="narrow">{plain(p.quantity, 4)} adet</small>}{!closed && <small className="narrow">maliyet <Money value={p.cost} /></small>}</button></td>
       {!closed && <>
         <td className="n wide">{plain(p.quantity, 4)}</td>
         <td className="n wide"><Money value={p.cost} />{p.average !== null && <small>birim {each(p.average)}</small>}</td>
-        <td className="n"><Money value={p.value} />{p.value !== null && <small>fiyat {each(p.value / p.quantity)}</small>}{p.value !== null && whole > 0 && <small>payı %{plain(p.value / whole * 100, 1)}</small>}{p.asset.priceDate && p.asset.priceDate < limit && <small>{dateName(p.asset.priceDate)}</small>}</td>
-        <td className="n wide"><Change change={lastChange(p.asset, months)} value={p.value} /></td>
+        <td className="n"><Money value={p.value} />{p.value !== null && <small>fiyat {each(p.value / p.quantity)}</small>}{p.value !== null && whole > 0 && <small className="narrow">payı {share(p.value / whole)}</small>}{p.asset.priceDate && p.asset.priceDate < limit && <small>{dateName(p.asset.priceDate)}</small>}</td>
+        <td className="n wide">{p.value !== null && whole > 0 ? share(p.value / whole) : '–'}</td>
+        {moved && <td className="n wide"><Change change={lastChange(p.asset, months)} value={p.value} /></td>}
         <td className="n"><Money value={p.unrealised} signed /><small><Rate value={p.unrealisedRate} /></small></td>
       </>}
-      <td className={rest}><Money value={p.realised} signed /></td><td className={rest}><Money value={p.income} /></td><td className={rest}><strong><Money value={p.total} signed /></strong></td>
+      {sold && <td className={rest}>{p.realised === 0 ? '–' : <Money value={p.realised} signed />}</td>}{paid && <td className={rest}>{p.income === 0 ? '–' : <Money value={p.income} />}</td>}{(sold || paid) && <td className={rest}><strong><Money value={p.total} signed /></strong></td>}
     </tr>)}</tbody>
   </table></div>
 }
@@ -103,7 +106,7 @@ function AssetDialog({ position: p, onClose }: { position: Position; onClose: ()
   const both = (['USD', 'TRY'] as const).map(unit => ({ unit, p: computePositions(transactions, assets, unit, undefined, usdTry).find(x => x.asset.id === p.asset.id)! }))
   const list = transactions.filter(t => t.assetId === p.asset.id).sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq)
   return <Dialog title={`${p.asset.ticker} · ${p.asset.name}`} wide onClose={onClose}>
-    <p className="muted">{p.asset.assetClass}. {p.asset.price === null ? 'Güncel fiyat yazılmamış.' : `Son fiyat ${plain(p.asset.price, 4)} ${p.asset.currency}${p.asset.priceDate ? ', ' + dateName(p.asset.priceDate) : ''}.`}{change && ` ${dateName(change.since)} fiyatına göre ${percent(change.rate)}.`}</p>
+    <p className="muted">{p.asset.assetClass}. {p.asset.price === null ? 'Güncel fiyat yazılmamış.' : `Son fiyat ${plain(p.asset.price, 4)} ${sign(p.asset.currency)}${p.asset.priceDate ? ', ' + dateName(p.asset.priceDate) : ''}.`}{change && ` ${dateName(change.since)} fiyatına göre ${percent(change.rate)}.`}</p>
     <div className="table-wrap"><table className="table">
       <thead><tr><th>Alıştan bugüne</th><th className="n">Maliyet</th><th className="n">Değer</th><th className="n">Eldekinde</th><th className="n">Satıştan</th><th className="n">Temettü</th><th className="n">Toplam</th></tr></thead>
       <tbody>{both.map(({ unit, p }) => <tr key={unit}><td>{unit === 'USD' ? 'Dolar' : 'TL'}</td><td className="n"><Money value={p.cost} unit={unit} /></td><td className="n"><Money value={p.value} unit={unit} /></td>

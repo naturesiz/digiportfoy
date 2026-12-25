@@ -3,12 +3,12 @@ import { amount, monthName, shortMonth, signedAmount, useData } from '../app/dat
 import { TimeChart } from '../components/charts'
 import { StackChart } from '../components/diagrams'
 import { AnalysisHeader } from '../components/PlanForm'
-import { Card, Empty, Field, Money, Notice, NumberInput, Rate, Stat } from '../components/ui'
+import { Card, Empty, Field, Money, Notice, NumberInput, Stat } from '../components/ui'
 import { cashMonths, moving, resilience, savingChange, savingYears, type CashMonth, type CashStatus } from '../engine/cashflow'
 import { usCpi } from '../engine/cpi'
 import { trCpi } from '../engine/market'
 import { shiftMonth } from '../engine/months'
-import { compact, parseInput, plain } from '../engine/numbers'
+import { compact, parseInput, plain, points } from '../engine/numbers'
 import { WealthFlowCard } from './WealthFlowCard'
 
 const STATES: Record<CashStatus, [string, string, string]> = {
@@ -58,9 +58,9 @@ export default function CashScreen() {
       <TimeChart kind="line" label="Son 12 ayın tasarruf oranı, %" name="Maaşın ne kadarı arttı" format={v => plain(v, 0)} others={[{ name: 'Artan, giderin ne kadarı', values: saving.map(s => s.cover * 100) }]}
         points={saving.map(s => ({ label: shortMonth(s.month), value: s.rate * 100, tip: <><strong>{inText(s.rate, 1)}</strong>Giderin {inText(s.cover, 1)} kadarı<br />{monthName(s.month)} sonunda, 12 ay</> }))} />
       {change && before && <div className="table-wrap"><table className="table"><tbody>
-        <tr><td><strong>Bir yılda değişim</strong><small>{inText(before.rate, 1)} iken {inText(now.rate, 1)} oldu; yüzde puan</small></td><td className="n"><Rate value={change.total} /></td></tr>
-        <tr><td><strong>Maaştan gelen</strong><small>12 aylık maaş {show(before.salaryTotal)} iken {show(now.salaryTotal)}</small></td><td className="n"><Rate value={change.salary} /></td></tr>
-        <tr><td><strong>Giderden gelen</strong><small>12 aylık gider {show(before.expenseTotal)} iken {show(now.expenseTotal)}</small></td><td className="n"><Rate value={change.expense} /></td></tr>
+        <tr><td><strong>Bir yılda değişim</strong><small>{inText(before.rate, 1)} iken {inText(now.rate, 1)} oldu</small></td><td className="n"><span className={change.total < 0 ? 'down' : 'up'}>{points(change.total)}</span></td></tr>
+        <tr><td><strong>Maaştan gelen</strong><small>12 aylık maaş {show(before.salaryTotal)} iken {show(now.salaryTotal)}</small></td><td className="n"><span className={change.salary < 0 ? 'down' : 'up'}>{points(change.salary)}</span></td></tr>
+        <tr><td><strong>Giderden gelen</strong><small>12 aylık gider {show(before.expenseTotal)} iken {show(now.expenseTotal)}</small></td><td className="n"><span className={change.expense < 0 ? 'down' : 'up'}>{points(change.expense)}</span></td></tr>
       </tbody></table></div>}
       {!change && <p className="field-hint">Bir yıl önceyle karşılaştırma için 24 ay gerekiyor.</p>}
     </> : <p className="muted">Maaşı ve gideri yazılmış arka arkaya 12 ay birikince başlar.</p>}</Card>

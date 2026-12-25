@@ -4,7 +4,7 @@ import { ShareBars, TimeChart } from '../components/charts'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Money, Stat } from '../components/ui'
 import { cashMonths, cashSummary, expenseGrowth, marginBuckets, moving, TARGETS, type CashSummary } from '../engine/cashflow'
-import { compact, plain } from '../engine/numbers'
+import { compact, plain, share } from '../engine/numbers'
 import { monthlyScores, type MonthScore } from '../engine/score'
 import { scoreMonths } from '../engine/scoreMap'
 import { V6, v6Scores } from '../engine/scoreV6'
@@ -36,7 +36,7 @@ const GOALS: Array<{ label: string; hint: string; value: (s: CashSummary) => num
 export default function ScoreScreen() {
   const { results, view, unit } = useData()
   const show = (v: number) => amount(v, unit)
-  const [range, setRange] = useState('12')
+  const [range, setRange] = useState('12'), [full, setFull] = useState(false)
   const inUsd = cashMonths(results), cash = cashMonths(view), scores = monthlyScores(results), newScores = v6Scores(results)
   const header = <AnalysisHeader title="Skor" subtitle="Maaş, gider ve yatırım birlikte nasıl gidiyor" />
   if (!cash.length) return <>{header}<Card><Empty title="Skor için maaş ve gider gerekiyor">Ay kapanışında maaş ve gideri yazınca burası dolar.</Empty></Card></>
@@ -66,7 +66,7 @@ export default function ScoreScreen() {
       <option value="12">Son {Math.min(12, cash.length)} ay</option>{years.map(y => <option key={y}>{y}</option>)}<option value="all">Hepsi</option></select>}>
       <div className="table-wrap"><table className="table"><thead><tr><th>Ölçü ve hedefi</th><th className="n">Sen</th></tr></thead>
         <tbody>{GOALS.map(g => { const v = g.value(summary); return <tr key={g.label}><td><strong>{g.label}</strong><small>Hedef {g.target}. {g.hint}</small></td>
-          <td className="n">{v === null ? '–' : <><strong>{plain(v * 100, g.digits ?? 1)}%</strong><br /><span className={'badge ' + (g.ok(v) ? 'badge-success' : 'badge-warning')}>{g.ok(v) ? 'Tamam' : 'Hedefin dışında'}</span></>}</td></tr> })}</tbody></table></div>
+          <td className="n">{v === null ? '–' : <><strong>{share(v, g.digits ?? 1)}</strong><br /><span className={'badge ' + (g.ok(v) ? 'badge-success' : 'badge-warning')}>{g.ok(v) ? 'Tamam' : 'Hedefin dışında'}</span></>}</td></tr> })}</tbody></table></div>
       <p className="field-hint">Dönemin toplam tutarlarından hesaplanır.{skipped > 0 && ` Maaşı ya da gideri yazılmamış ${skipped} ay sayılmaz.`}</p>
     </Card>
     <div className="grid grid-3">
@@ -78,8 +78,8 @@ export default function ScoreScreen() {
       points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
       <p className="field-hint">{cash.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {cash.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
     {trend.length > 1 && <Card title="Gider artışı ve skor">
-      <TimeChart kind="bars" label="Giderin aylık artışı, 3 ay ortalaması" format={v => plain(v, 0) + '%'} height={160} neutral
-        points={trend.map(t => ({ label: shortMonth(t.month), value: t.value * 100, tip: <><strong>{plain(t.value * 100, 1)}%</strong>Skor {plain(byMonth.get(t.month)?.score ?? 0, 1)}<br />{monthName(t.month)}</> }))} />
+      <TimeChart kind="bars" label="Giderin aylık artışı, 3 ay ortalaması" format={v => share(v / 100, 0)} height={160} neutral
+        points={trend.map(t => ({ label: shortMonth(t.month), value: t.value * 100, tip: <><strong>{share(t.value, 1)}</strong>Skor {plain(byMonth.get(t.month)?.score ?? 0, 1)}<br />{monthName(t.month)}</> }))} />
       <TimeChart kind="line" label="Skor, 3 ay ortalaması" format={v => plain(v, 1)} height={160} range={[0, 10]}
         points={trend.map(t => { const i = scores.findIndex(s => s.month === t.month), w = scores.slice(Math.max(0, i - 2), i + 1), v = w.reduce((s, x) => s + x.score, 0) / Math.max(1, w.length); return { label: shortMonth(t.month), value: v, tip: <><strong>{plain(v, 1)}</strong>{monthName(t.month)}</> } })} />
       <p className="field-hint">Üstte giderin aylık artışı, altta skor; ikisi de son üç ayın ortalaması. Gider artışı dolar bazında.</p></Card>}
@@ -94,8 +94,8 @@ export default function ScoreScreen() {
       <p className="field-hint">{monthName(last.month)} sonunda biriken {show(last.totalSaved)}, harcanan {show(last.totalSpent)}.</p></Card>
     <Card title="Ay ay"><div className="table-wrap" tabIndex={0} role="group" aria-label="Aylık nakit tablosu"><table className="table">
       <thead><tr><th>Ay</th><th className="n">Skor</th><th className="n">Maaş</th><th className="n">Gider</th><th className="n">Artan</th><th className="n">Yatırım</th><th className="n">Net</th><th className="n">Tasarruf</th><th>Durum</th></tr></thead>
-      <tbody>{cash.toReversed().map(m => <tr key={m.month}><td><strong>{shortMonth(m.month)}</strong></td><td className="n">{plain(byMonth.get(m.month)!.score, 1)}</td><td className="n"><Money value={m.salary} /></td><td className="n"><Money value={m.expenses} /></td>
-        <td className="n"><Money value={m.saving} signed /></td><td className="n"><Money value={m.invest} signed /></td><td className="n"><Money value={m.cash} signed /></td><td className="n">{m.savingRate === null ? '–' : plain(m.savingRate * 100, 0) + '%'}</td><td>{m.status}</td></tr>)}</tbody>
-    </table></div></Card>
+      <tbody>{cash.toReversed().slice(0, full ? undefined : 12).map(m => <tr key={m.month}><td><strong>{shortMonth(m.month)}</strong></td><td className="n">{plain(byMonth.get(m.month)!.score, 1)}</td><td className="n"><Money value={m.salary} /></td><td className="n"><Money value={m.expenses} /></td>
+        <td className="n"><Money value={m.saving} signed /></td><td className="n"><Money value={m.invest} signed /></td><td className="n"><Money value={m.cash} signed /></td><td className="n">{m.savingRate === null ? '–' : share(m.savingRate, 0)}</td><td>{m.status}</td></tr>)}</tbody>
+    </table></div>{cash.length > 12 && <button className="btn btn-sm btn-ghost" aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Son 12 aya dön' : `${cash.length} ayın hepsini göster`}</button>}</Card>
   </>
 }

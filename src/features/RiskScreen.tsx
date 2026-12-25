@@ -9,7 +9,7 @@ import { savePlan } from '../db/repo'
 import { nasdaqChange, usdTryVolatility } from '../engine/market'
 import { cashMonths } from '../engine/cashflow'
 import { openings, warnings } from '../engine/history'
-import { parseInput, percent, plain } from '../engine/numbers'
+import { parseInput, percent, plain, share } from '../engine/numbers'
 import { v6Scores } from '../engine/scoreV6'
 import type { RiskPlan } from '../engine/plans'
 import { classWeights, liraWeights, measuredRisk, monthlyTail, riskAtCorrelation, riskModel, riskMultiple, startRiskPlan, tryWeights, validCorrelation, withProperty, type CurrencyRisk, type RiskModel } from '../engine/risk'
@@ -21,7 +21,6 @@ import { stressTests } from '../engine/stress'
 
 const ORDER = { warn: 0, ok: 1, unknown: 2 }, BADGE = { warn: ['badge-warning', 'Var'], ok: ['badge-success', 'Yok'], unknown: ['', 'Veri az'] } as const
 const LEVELS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
-const share = (v: number) => plain(v * 100, 1) + '%'
 /** Cümle içinde: %10,8. */
 const inText = (v: number) => '%' + plain(v * 100, 1)
 
@@ -82,7 +81,7 @@ export default function RiskScreen() {
     {!model && <Notice kind="error">Korelasyon tablosu kendi içinde tutarsız. “Varsayımlar”dan düzelt.</Notice>}
     {shocks.length > 0 && <Card title="Şunlar olursa bugün ne kaybedersin?"><div className="table-wrap"><table className="table"><tbody>{shocks.map(s => <tr key={s.label}><td><strong>{s.label}</strong><small>{s.hint}</small></td>
       <td className="n"><Money value={s.loss} signed /></td><td className="n"><Rate value={s.loss / view.at(-1)!.close} /></td></tr>)}</tbody></table></div></Card>}
-    {model && 'risk' in model && <ShockCard expected={model.expected} contribution={year.reduce((s, r) => s + r.contribution - r.withdrawal, 0) / year.length} />}
+    {model && 'risk' in model && <ShockCard expected={model.expected} recent={year.reduce((s, r) => s + r.contribution - r.withdrawal, 0) / year.length} />}
     {measured && <Card title={`Gerçekleşen, ${measured.months} ay`}><div className="table-wrap"><table className="table"><tbody>
       {[
         ['Yıllık oynaklık', 'Aylık getirilerin dalgalanması', measured.volatility === null ? '–' : share(measured.volatility)],

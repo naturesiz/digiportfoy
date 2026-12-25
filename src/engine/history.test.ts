@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cashMonths, resilience, savingChange, savingYears, type CashMonth } from './cashflow'
 import { contributionBase, drawdowns, growth, lossFrequency, rollingSharpe, rollingVolatility, rollingXirr, warnings, wealthSteps } from './history'
 import { computeMonths, currencySplit, propertyIds, shiftMonth } from './months'
-import { setMasked, compact, percent, signedUsd, usd } from './numbers'
+import { setMasked, compact, percent, signedUsd, usd, points, share } from './numbers'
 import { startRiskPlan, tryWeights } from './risk'
 import type { Account, Month } from './types'
 
@@ -102,10 +102,13 @@ describe('küçük parçalar', () => {
     expect(tryWeights(plan, new Map([['BIST', 100]]), currency)!.currencyShare).not.toBe(0)
     expect(tryWeights(plan, new Map([['BIST', 100]]), { risk: 0.2, share: new Map([['BIST', 0]]) })!.currencyShare).toBe(0)
   })
+  it('yüzde işareti sayıdan önce, artı ve eksi ondan önce gelir', () => {
+    expect([percent(0.1234), percent(-0.056), percent(0), share(0.25678), share(-0.5, 0), points(-0.033), compact(4321), compact(950)]).toEqual(['+%12,3', '-%5,6', '%0,0', '%25,7', '-%50', '-3,3\u00a0puan', '4,3\u00a0B', '950'])
+  })
   it('gizliyken tutar yazılmaz, oran yazılır', () => {
     setMasked(true)
-    expect([usd(1234), signedUsd(-5), compact(20000), percent(0.1)]).toEqual(['••• $', '••• $', '•••', '+10,0%'])
+    expect([usd(1234), signedUsd(-5), compact(20000), percent(0.1)]).toEqual(['•••\u00a0$', '•••\u00a0$', '•••', '+%10,0'])
     setMasked(false)
-    expect(usd(1234)).toBe('1.234 $')
+    expect(usd(1234)).toBe('1.234\u00a0$')
   })
 })

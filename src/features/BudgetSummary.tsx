@@ -27,7 +27,7 @@ export function BudgetSummary({ year, month }: { year: string; month: string | n
   return <>
     <div className="grid grid-tiles">
       <Stat label="Dönemin geçen kısmı" hint={last ? `Kayıtlar ${monthName(last)} ayına kadar` : 'Bu yıl kayıt yok'}>{pct(passed)}</Stat>
-      <Stat label="Dönem bakiyesi" hint={v.left < -0.5 ? 'Bu dönemin geliriyle karşılanmayan tutar' : 'Gelir − gider − birikim'}><Money value={v.left} signed /></Stat>
+      <Stat label="Dönem bakiyesi" hint={v.left < -0.5 ? 'Gider ve birikimin toplamı geliri bu kadar aşıyor' : 'Gelir − gider − birikim'}><Money value={v.left} signed /></Stat>
       <Stat label="Birikim oranı" hint={v.savingPlan === null ? 'Birikim ÷ gelir' : `Gelirinin bu kadarını biriktiriyorsun; plan ${pct(v.savingPlan)}`}>{pct(v.savingActual)}</Stat>
       <Stat label="Ortalama dolar kuru" hint={rates.length ? `${title}, TCMB` : 'Bu dönemin kuru yayınlanmadı'}>{rates.length ? plain(rates.reduce((a, b) => a + b, 0) / rates.length, 2) : '–'}</Stat>
     </div>

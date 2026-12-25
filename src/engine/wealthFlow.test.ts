@@ -25,9 +25,9 @@ describe('servet akışı', () => {
     expect(f).toMatchObject({ close: 1920, gross: 2260, breaks: [], dropped: [], months: 3 }); balanced(f)
     balanced(wealthFlow(results.slice(1, 2), DOLLAR)!)
   })
-  it('yazılan getiri tutmayan ay mutabakat farkı olarak ayrı durur', () => {
+  it('eski programda yazan getiri değil, kapanışlardan çıkan getiri sayılır', () => {
     const f = wealthFlow(computeMonths([{ ...list[0]!, statedReturn: 35 }, ...list.slice(1)], propertyIds(accounts)), DOLLAR)!
-    expect([value(f, 'gap'), f.breaks]).toEqual([5, ['2025-01']]); balanced(f)
+    expect([value(f, 'gap'), f.breaks, f.invest]).toEqual([undefined, [], wealthFlow(results, DOLLAR)!.invest]); balanced(f)
   })
   it('TL görünümde kurun etkisi ayrı kalemdir', () => {
     const ends: Record<string, number> = { '2024-12': 30, '2025-01': 32, '2025-02': 34, '2025-03': 40 }, rates: FlowRates = { end: m => ends[m] ?? null, average: m => ends[m] ? ends[m]! - 1 : null }
