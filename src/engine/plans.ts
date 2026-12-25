@@ -25,6 +25,12 @@ export const retirementPlanSchema = z.object({
   monthlySpend: money.gt(0),
   /** Enflasyon ve maliyet düşülmüş yıllık getiri: temkinli, orta, iyimser. */
   returns: z.tuple([rate, rate, rate]),
+  /** Aynı üç durumda emekliliğe kadarki getiri; `returns` sonrası içindir. Yoksa ev planındaki getiriden bulunur. */
+  workReturns: z.tuple([rate, rate, rate]).optional(),
+  /** Temkinli ve iyimser durumda katkının çarpanı; yoksa katkı üç durumda da aynıdır. */
+  savingFactors: z.tuple([num.min(0).max(10), num.min(0).max(10)]).optional(),
+  /** Ev alınmışsa emeklilikte aylık harcama, kira ve taksit hariç; yoksa harcamadan kira düşülür. */
+  homeSpend: money.gt(0).nullable().optional(),
   /** Bugünkü dolarla emekli maaşı; yoksa 0. */
   pension: money, pensionAge: z.number().int().min(18).max(120),
   /** Planın sonunda kalması istenen tutar. */
@@ -42,6 +48,7 @@ export const housePlanSchema = z.object({
   /** Bugün ödenen aylık kira, TL. */
   rentTl: money, rentGrowth: rate,
   fxGrowth: rate, homeGrowth: rate,
+  /** Emeklilik planı yoksa kullanılır; varsa ev de o planın getirisi ve katkısıyla hesaplanır. */
   portfolioReturn: rate, contribution: money,
   /** Peşinattan ve düşüşten sonra portföyde kalması gereken en az tutar. */
   buffer: money, shock: num.min(0).max(1),

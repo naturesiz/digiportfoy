@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, Eye, EyeOff, X } from 'lucide-react'
 import { amount, signedAmount, useData } from '../app/data'
 import { togglePrivacy } from '../app/privacy'
@@ -23,6 +23,13 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
       {children}
     </section>
   )
+}
+
+/** Kapalı duran bölüm: başlığın altında tek satırlık cevabı, açılınca ayrıntısı. */
+export function Fold({ title, answer, children }: { title: string; answer?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return <details className="card fold" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary><span><h2 className="section-title">{title}</h2>{answer && <span className="subtle">{answer}</span>}</span></summary>{open && children}</details>
 }
 
 export function Notice({ kind = '', children }: { kind?: '' | 'error' | 'info'; children: ReactNode }) {

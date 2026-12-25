@@ -430,3 +430,11 @@ button.heat-cell { cursor: pointer; }
 .formula { display: flex; align-items: center; justify-content: center; gap: var(--space-3); font-size: var(--text-lg); margin: var(--space-4) 0; }
 .frac { display: inline-grid; text-align: center; }
 .frac > :first-child { border-bottom: 1.5px solid currentColor; padding: 0 var(--space-2) 2px; }
+.answers .card { text-decoration: none; }
+.answers [aria-current] { border-color: var(--c-ink); }
+.fold > summary { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: '+'; flex: none; color: var(--c-text-3); font-size: var(--text-lg); line-height: 1; }
+.fold[open] > summary { margin-bottom: var(--space-3); }
+.fold[open] > summary::after { content: '−'; }
+.fold > summary .subtle { display: block; font-size: var(--text-sm); }
