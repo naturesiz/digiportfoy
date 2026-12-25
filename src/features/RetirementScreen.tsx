@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { monthName, useData } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
 import { AnalysisHeader, FromFile, PlanDialog, type Spec } from '../components/PlanForm'
-import { Card, Empty, Fold } from '../components/ui'
+import { Card, Empty, FoldCard } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { monthsBetween } from '../engine/finance'
 import { shiftMonth } from '../engine/months'
@@ -92,31 +92,31 @@ function Details({ life }: { life: Life }) {
     </div>
     <PhasesCard />
     <ReadinessCard plan={plan} r={r} />
-    <Fold title="Bir şey değişirse" answer={`En çok zorlayan: ${strongest.label.toLocaleLowerCase('tr-TR')}, karşılama ${ratio(mid)} yerine ${ratio(strongest.ratio)}`}><div className="table-wrap"><table className="table"><thead><tr><th>Değişiklik</th><th className="n">Karşılama</th><th className="n">Fark</th></tr></thead><tbody>
+    <FoldCard title="Bir şey değişirse" hint={`En çok zorlayan: ${strongest.label.toLocaleLowerCase('tr-TR')}, karşılama ${ratio(mid)} yerine ${ratio(strongest.ratio)}`}><div className="table-wrap"><table className="table"><thead><tr><th>Değişiklik</th><th className="n">Karşılama</th><th className="n">Fark</th></tr></thead><tbody>
       <tr><td><strong>Planın, orta</strong></td><td className="n">{ratio(mid)}</td><td className="n">–</td></tr>
       {changes.map(x => { const d = x.ratio === null || mid === null ? null : Math.round(x.ratio * 100) - Math.round(mid * 100)
         return <tr key={x.label}><td>{x.label}</td><td className="n">{ratio(x.ratio)}</td><td className="n">{d === null ? '–' : <span className={d > 0 ? 'up' : d < 0 ? 'down' : 'subtle'}>{d > 0 ? '+' : ''}{plain(d, 0)} puan</span>}</td></tr> })}
-    </tbody></table></div></Fold>
-    <Fold title="Kendi senaryon" answer="Katkıyı, harcamayı, getiriyi ve yaşı planını bozmadan dene"><OwnScenario key={unit} plan={plan} r={r} pace={pace} /></Fold>
-    {ages.length > 0 && <Fold title="Kaç yaşında emekli olsam?" answer={`${ages[0]!.age} ile ${ages.at(-1)!.age} yaş arası, yan yana`}><div className="table-wrap"><table className="table"><thead><tr><th>Yaş</th><th className="n">Birikecek</th><th className="n">Karşılama</th><th className="n">Ayda harcanabilir</th></tr></thead><tbody>
+    </tbody></table></div></FoldCard>
+    <FoldCard title="Kendi senaryon" hint="Katkıyı, harcamayı, getiriyi ve yaşı planını bozmadan dene"><OwnScenario key={unit} plan={plan} r={r} pace={pace} /></FoldCard>
+    {ages.length > 0 && <FoldCard title="Kaç yaşında emekli olsam?" hint={`${ages[0]!.age} ile ${ages.at(-1)!.age} yaş arası, yan yana`}><div className="table-wrap"><table className="table"><thead><tr><th>Yaş</th><th className="n">Birikecek</th><th className="n">Karşılama</th><th className="n">Ayda harcanabilir</th></tr></thead><tbody>
       {ages.map(a => <tr key={a.age}><td>{a.planned ? <strong>{a.age}, planın</strong> : a.age}</td><td className="n">{money(a.projected, Math.max(0, at(a.month)))}</td><td className="n">{ratio(a.ratio)}</td><td className="n">{money(a.spend)}</td></tr>)}
-    </tbody></table></div><p className="field-hint">Orta durumla. Harcanabilir tutar bugünkü parayladır ve {plan.endAge} yaşına kadar yeten en yüksek aylık harcamadır.</p></Fold>}
-    <Fold title="Birikecek para kaç yıl yeter?" answer={lasting === null ? `Ayda ${money(plan.monthlySpend)} ile ${plan.endAge} yaşına kadar bitmiyor` : `Ayda ${money(plan.monthlySpend)} ile ${plain(lasting, 1)} yıl`}><div className="table-wrap"><table className="table"><thead><tr><th>Aylık harcama</th>{PACES.map(n => <th key={n} className="n">{n}</th>)}</tr></thead><tbody>
+    </tbody></table></div><p className="field-hint">Orta durumla. Harcanabilir tutar bugünkü parayladır ve {plan.endAge} yaşına kadar yeten en yüksek aylık harcamadır.</p></FoldCard>}
+    <FoldCard title="Birikecek para kaç yıl yeter?" hint={lasting === null ? `Ayda ${money(plan.monthlySpend)} ile ${plan.endAge} yaşına kadar bitmiyor` : `Ayda ${money(plan.monthlySpend)} ile ${plain(lasting, 1)} yıl`}><div className="table-wrap"><table className="table"><thead><tr><th>Aylık harcama</th>{PACES.map(n => <th key={n} className="n">{n}</th>)}</tr></thead><tbody>
       {spends.map(v => <tr key={v}><td><span className="amount">{money(v)}</span>{v === plan.monthlySpend && <small>Planın</small>}</td>{r.cases.map((x, i) => { const y = lastingYears(plan, x.projected, v, x.annual, r.months ? plan.retireAt : r.month, r.extraAt); return <td key={i} className="n">{y === null ? 'Yeter' : `${plain(y, 1)} yıl`}</td> })}</tr>)}
-    </tbody></table></div><p className="field-hint">“Yeter”, {plan.endAge} yaşına kadar bitmez demektir. %4 kuralı bu paradan ayda {money(Math.max(0, c.projected) * 0.04 / 12)} çektirir; 30 yıllık emeklilikler için kaba bir ölçüdür.</p></Fold>
-    <Fold title="Hangi harcama ve getiride para yeter?" answer="Harcama ve getiri birlikte değişince karşılama"><Matrix label="Aylık harcama ve yıllık getiriye göre karşılama oranı" corner="Aylık harcama / getiri farkı"
+    </tbody></table></div><p className="field-hint">“Yeter”, {plan.endAge} yaşına kadar bitmez demektir. %4 kuralı bu paradan ayda {money(Math.max(0, c.projected) * 0.04 / 12)} çektirir; 30 yıllık emeklilikler için kaba bir ölçüdür.</p></FoldCard>
+    <FoldCard title="Hangi harcama ve getiride para yeter?" hint="Harcama ve getiri birlikte değişince karşılama"><Matrix label="Aylık harcama ve yıllık getiriye göre karşılama oranı" corner="Aylık harcama / getiri farkı"
       columns={grid.changes.map(v => ({ text: v ? `${v > 0 ? '+' : '−'}${plain(Math.abs(v * 100), 1)}` : 'Planın', current: v === 0 }))}
       rows={grid.spends.map((v, i) => ({ text: money(v), current: i === 3, cells: grid.ratio[i]!.map(x => ({ text: ratio(x), tone: x === null ? 1 : (x - 1) * 2.5 })) }))} />
-      <p className="field-hint">Sütunlar orta getirinin kaç puan altı ve üstü. %100 ve üstü yeter.</p></Fold>
-    {order && <Fold title="Kötü yıllar başta gelirse ne olur?" answer={order.early.at(-1)! <= 0 ? order.even.at(-1)! > 0 ? 'Para planın sonundan önce biter' : 'Para zaten yetmiyor' : `Sonda ${money(order.even.at(-1)!)} yerine ${money(order.early.at(-1)!)} kalır`}><TimeChart kind="line" label="Getirilerin sırasına göre emeklilikte portföy" name="Kötü yıllar başta" format={compact}
+      <p className="field-hint">Sütunlar orta getirinin kaç puan altı ve üstü. %100 ve üstü yeter.</p></FoldCard>
+    {order && <FoldCard title="Kötü yıllar başta gelirse ne olur?" hint={order.early.at(-1)! <= 0 ? order.even.at(-1)! > 0 ? 'Para planın sonundan önce biter' : 'Para zaten yetmiyor' : `Sonda ${money(order.even.at(-1)!)} yerine ${money(order.early.at(-1)!)} kalır`}><TimeChart kind="line" label="Getirilerin sırasına göre emeklilikte portföy" name="Kötü yıllar başta" format={compact}
       points={order.early.map((v, i) => ({ label: String(Math.round(monthsBetween(plan.birth, plan.retireAt) / 12) + i), value: number(v), tip: <><strong>Başta {money(v)}</strong>Sonda {money(order.late[i]!)}<br />Düz {money(order.even[i]!)}<br />Emekliliğin {i}. yılı</> }))}
       others={[{ name: 'Kötü yıllar sonda', values: order.late.map(v => number(v)) }, { name: 'Her yıl aynı', values: order.even.map(v => number(v)) }]} />
-      <p className="field-hint">Yatayda yaş, orta durumla, bugünkü parayla. Üçünün ortalama getirisi aynı; yalnız %30’luk üç yıllık düşüşün yeri değişiyor.</p></Fold>}
-    <Fold title="Evre evre plan" answer={`Her dönemde ne eklenir, ne kazanılır; ${name} durumla`}><SegmentsTable plan={plan} months={months} /></Fold>
-    <Fold title="Ay ay ve yıl yıl portföy" answer={`${lifeMonth(life, 1).slice(0, 4)} ile ${out.month.slice(0, 4)} arası bütün aylar`}><MonthsTable plan={plan} life={life} months={months} />
+      <p className="field-hint">Yatayda yaş, orta durumla, bugünkü parayla. Üçünün ortalama getirisi aynı; yalnız %30’luk üç yıllık düşüşün yeri değişiyor.</p></FoldCard>}
+    <FoldCard title="Evre evre plan" hint={`Her dönemde ne eklenir, ne kazanılır; ${name} durumla`}><SegmentsTable plan={plan} months={months} /></FoldCard>
+    <FoldCard title="Ay ay ve yıl yıl portföy" hint={`${lifeMonth(life, 1).slice(0, 4)} ile ${out.month.slice(0, 4)} arası bütün aylar`}><MonthsTable plan={plan} life={life} months={months} />
       <div className="table-wrap section-gap"><table className="table"><thead><tr><th>Yaş</th>{PACES.map(n => <th key={n} className="n">{n}</th>)}</tr></thead><tbody>
         {longest.map((y, i) => <tr key={y.month}><td><strong>{ageAt(y.month)}</strong><small>{monthName(y.month)}</small></td>{paths.map((list, k) => { const v = list[i]?.value ?? 0; return <td key={k} className="n">{v > 0 ? money(v, at(y.month)) : 'Bitti'}</td> })}</tr>)}
-      </tbody></table></div></Fold>
-    <Fold title="Dolar enflasyonu uzun vadede" answer="Plandaki enflasyon varsayımını tartmak için"><InflationAverages from={r.month} /></Fold>
+      </tbody></table></div></FoldCard>
+    <FoldCard title="Dolar enflasyonu uzun vadede" hint="Plandaki enflasyon varsayımını tartmak için"><InflationAverages from={r.month} /></FoldCard>
   </>
 }

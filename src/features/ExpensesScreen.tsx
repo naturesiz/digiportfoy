@@ -3,6 +3,7 @@ import { amount, dateName, monthName, shortMonth, signedAmount, useData } from '
 import { toast } from '../app/toast'
 import { TimeChart } from '../components/charts'
 import { PieChart, StackChart } from '../components/diagrams'
+import { usePeriod } from '../components/period'
 import { AnalysisHeader, FromFile } from '../components/PlanForm'
 import { Card, Confirm, Dialog, Empty, Field, Money, Notice, Stat } from '../components/ui'
 import { useAction } from '../components/useAction'
@@ -32,7 +33,7 @@ export default function ExpensesScreen() {
   const byHolder = holder ? expenses.map(m => ({ ...m, rows: m.rows.filter(r => r.holder === holder) })) : expenses
   const wanted = category ? byHolder.map(m => ({ ...m, rows: m.rows.filter(r => (r.category ?? NO_CATEGORY) === category) })) : byHolder
   // Süzgeçte harcaması olmayan ay da sıfırla görünür: çizgi ve ortalama atlamasın.
-  const months = new Set(expenses.filter(hasSpending).map(m => m.month)), inSpan = (list: ExpenseMonth[]) => { const all = list.filter(m => months.has(m.month)).toSorted((a, b) => a.month < b.month ? -1 : 1); return picked === '12' ? all.slice(-12) : picked === 'all' ? all : all.filter(m => m.month === picked) }
+  const months = new Set(expenses.filter(hasSpending).map(m => m.month)), inSpan = (list: ExpenseMonth[]) => { const all = list.filter(m => months.has(m.month)).toSorted((a, b) => a.month < b.month ? -1 : 1); return picked === '12' ? all.slice(-12) : picked === 'all' ? all : all.filter(m => m.month.startsWith(picked)) }
   const summary = expenseMonths(wanted, usdTryRates, results), spent = summary.filter(s => months.has(s.month)), planned = summary.filter(s => s.planned > 0 && s.month >= today.slice(0, 7))
   const whole = expenseMonths(expenses, usdTryRates, results).filter(s => months.has(s.month))
   const shown = inSpan(wanted), span = spent.filter(s => shown.some(m => m.month === s.month))
@@ -52,14 +53,15 @@ export default function ExpensesScreen() {
   const found = wanted.toSorted((a, b) => b.month.localeCompare(a.month)).filter(m => picked === 'all' || shown.some(x => x.month === m.month)).flatMap(m => m.rows.map(r => ({ ...r, month: m.month, own: own(r.amount, m.month) })).toSorted((a, b) => b.date.localeCompare(a.date)))
     .filter(r => { const text = fold([r.text, r.category, r.card, r.holder, monthName(r.month)].filter(Boolean).join(' ')); return words.every(w => text.includes(w)) })
   const last = spent.at(-1), sum = span.reduce((s, m) => s + own(m.tl, m.month), 0), refunds = span.reduce((s, m) => s + own(m.refunds, m.month), 0), before = spent.at(-2)
-  const spanName = picked === '12' ? `Son ${Math.min(12, months.size)} ay` : picked === 'all' ? 'Bütün aylar' : monthName(picked), top = expensesBy(shown, 'category', rates)[0], filtered = holder || category
+  const compared = whole.filter(s => s.recorded !== null), comparing = usePeriod(compared.map(s => s.month))
+  const spanName = picked === '12' ? `Son ${Math.min(12, months.size)} ay` : picked === 'all' ? 'Hepsi' : picked.length === 4 ? picked : monthName(picked), top = expensesBy(shown, 'category', rates)[0], filtered = holder || category
   const demo = meta.get('demo') === true
   return <>
     <AnalysisHeader title="Harcama" subtitle="Kart hareketlerinden, para nereye gidiyor"><button className="btn btn-primary btn-sm" disabled={demo} onClick={() => setOpen('import')}>Döküm yükle</button></AnalysisHeader>
     {!last ? <Card><Empty title="Kart hareketi yok">Excel ya da CSV dökümünü yükle. Tarih, Açıklama, Tutar (TL) ve Dönem sütunları gerekiyor. <FromFile /></Empty></Card> : <>
       <div className="controls spaced">
         <select className="select" style={{ width: 'auto' }} aria-label="Dönem" value={picked} onChange={e => setPicked(e.target.value)}>
-          <option value="12">Son {Math.min(12, months.size)} ay</option><option value="all">Bütün aylar</option>{[...months].sort().reverse().map(m => <option key={m} value={m}>{monthName(m)}</option>)}</select>
+          <option value="12">Son {Math.min(12, months.size)} ay</option>{[...new Set([...months].map(m => m.slice(0, 4)))].sort().reverse().map(y => <option key={y}>{y}</option>)}<option value="all">Hepsi</option>{[...months].sort().reverse().map(m => <option key={m} value={m}>{monthName(m)}</option>)}</select>
         {holders.length > 1 && <select className="select" style={{ width: 'auto' }} aria-label="Kart sahibi" value={holder} onChange={e => { setHolder(e.target.value); setCategory('') }}><option value="">Bütün kart sahipleri</option>{holders.map(h => <option key={h}>{h}</option>)}</select>}
         <select className="select" style={{ width: 'auto' }} aria-label="Kategori" value={category} onChange={e => setCategory(e.target.value)}><option value="">Bütün kategoriler</option>{expensesBy(byHolder, 'category', rates).map(g => <option key={g.label}>{g.label}</option>)}</select>
         {filtered && <button className="btn btn-sm btn-ghost" onClick={() => { setHolder(''); setCategory('') }}>Süzgeci kaldır</button>}
@@ -91,9 +93,9 @@ export default function ExpensesScreen() {
         <div className="table-wrap"><table className="table"><tbody>{found.slice(0, limit).map((r, i) => <tr key={i}><td><strong>{r.text}</strong><small>{[day(r.date, r.month), r.category, KIND[r.kind], r.installment && `${r.installment} taksit`].filter(Boolean).join(' · ')}</small></td><td className="n"><Money value={r.own} /></td></tr>)}</tbody></table></div>
         {found.length > limit && <button className="btn btn-sm btn-secondary" onClick={() => setLimit(n => n + PAGE)}>{Math.min(PAGE, found.length - limit)} hareket daha</button>}
       </Card>
-      {whole.some(s => s.recorded !== null) && <Card title="Ay kapanışındaki giderle karşılaştırma"><div className="table-wrap"><table className="table">
+      {compared.length > 0 && <Card title="Ay kapanışındaki giderle karşılaştırma">{comparing.picker && <div className="controls spaced">{comparing.picker}</div>}<div className="table-wrap"><table className="table">
         <thead><tr><th>Ay</th><th className="n">Karttan</th><th className="n">Kapanışta yazdığın</th><th className="n">Fark</th></tr></thead>
-        <tbody>{whole.filter(s => s.recorded !== null).slice(-12).reverse().map(s => ({ ...s, card: s.usd === null ? null : unit === 'TRY' ? s.tl : s.usd, mine: unit === 'TRY' ? s.recorded! * (closing?.average(s.month) ?? NaN) : s.recorded! })).map(s => <tr key={s.month}><td><strong>{shortMonth(s.month)}</strong></td><td className="n"><Money value={s.card} /></td><td className="n"><Money value={s.mine} /></td><td className="n">{s.card === null ? '–' : signedAmount(s.mine - s.card, unit)}</td></tr>)}</tbody>
+        <tbody>{compared.filter(s => comparing.shows(s.month)).toReversed().map(s => ({ ...s, card: s.usd === null ? null : unit === 'TRY' ? s.tl : s.usd, mine: unit === 'TRY' ? s.recorded! * (closing?.average(s.month) ?? NaN) : s.recorded! })).map(s => <tr key={s.month}><td><strong>{shortMonth(s.month)}</strong></td><td className="n"><Money value={s.card} /></td><td className="n"><Money value={s.mine} /></td><td className="n">{s.card === null ? '–' : signedAmount(s.mine - s.card, unit)}</td></tr>)}</tbody>
       </table></div><p className="field-hint">Fark, karttan geçmeyen gider olabilir: nakit, havale, kira.</p></Card>}
       <div className="actions"><button className="btn btn-danger btn-sm" onClick={() => setOpen('clear')}>Kart hareketlerini sil</button></div>
     </>}

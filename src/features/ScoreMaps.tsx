@@ -3,6 +3,7 @@ import { monthName, shortMonth } from '../app/data'
 import { Matrix, TimeChart } from '../components/charts'
 import { ScatterChart } from '../components/diagrams'
 import { toneColor } from '../components/scale'
+import { usePeriod } from '../components/period'
 import { Card, Money } from '../components/ui'
 import type { CashMonth } from '../engine/cashflow'
 import type { MonthResult } from '../engine/months'
@@ -49,9 +50,8 @@ export function ScoreMap({ list, cash }: { list: ScoreMonth[]; cash: CashMonth[]
 
 /** Numbers'taki renkli Skor tablosu: satırda ay, sütunda ölçü. */
 export function MeasureMap({ list }: { list: ScoreMonth[] }) {
-  const [all, setAll] = useState(false), known = list.filter(m => m.cash), shown = (all ? known : known.slice(-12)).toReversed()
-  return <Card title="Isı haritası: ay ay ölçüler" action={known.length > 12 && <div className="segmented" role="group" aria-label="Kaç ay">
-    <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>Son 12 ay</button><button type="button" aria-pressed={all} onClick={() => setAll(true)}>Hepsi</button></div>}>
+  const known = list.filter(m => m.cash), period = usePeriod(known.map(m => m.month)), shown = known.filter(m => period.shows(m.month)).toReversed()
+  return <Card title="Isı haritası: ay ay ölçüler">{period.picker && <div className="controls spaced">{period.picker}</div>}
     <Matrix label="Aylara göre ölçüler" corner="Ay" columns={MEASURES.map(c => ({ text: c.label + (c.percent ? ', %' : '') }))}
       rows={shown.map(m => ({ text: shortMonth(m.month).replace(' ', '\u00a0'), cells: MEASURES.map(c => { const v = c.value(m); return { text: v === null ? '–' : plain(c.percent ? v * 100 : v, c.digits), tone: v === null ? 0 : c.tone(v) } }) }))} />
     <p className="field-hint">Yeşil hedefin üstünde, kırmızı altında; renk koyulaştıkça hedeften uzaklaşır. Hedefler aşağıdaki karttadır.</p></Card>

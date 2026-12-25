@@ -112,6 +112,11 @@ function groupMonth(r: MonthResult, keyOf: (accountId: string) => string) {
   }
   return groups
 }
+/** Numbers’tan gelen eski aylar tek toplamdır ("Karma"); sınıfların ayrı yazıldığı ilk ay. */
+export function splitFrom(results: MonthResult[], accounts: Account[]) {
+  const classOf = classFinder(accounts)
+  return results.find(r => r.rows.some(x => x.close > 0 && ![PROPERTY, 'Karma'].includes(classOf(x.accountId))))?.month ?? null
+}
 const classFinder = (accounts: Account[]) => { const map = new Map(accounts.map(a => [a.id, a.assetClass])); return (id: string) => map.get(id) ?? 'Diğer' }
 
 /** Hesapların sınıfına göre ay sonu değeri, ayın ve yılın kârı. */

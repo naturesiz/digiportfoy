@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { amount, monthName, shortMonth, useData } from '../app/data'
 import { ShareBars, TimeChart } from '../components/charts'
+import { usePeriod } from '../components/period'
 import { AnalysisHeader } from '../components/PlanForm'
 import { Card, Empty, Money, Stat } from '../components/ui'
 import { cashMonths, cashSummary, expenseGrowth, marginBuckets, moving, TARGETS, type CashSummary } from '../engine/cashflow'
@@ -36,14 +37,13 @@ const GOALS: Array<{ label: string; hint: string; value: (s: CashSummary) => num
 export default function ScoreScreen() {
   const { results, view, unit } = useData()
   const show = (v: number) => amount(v, unit)
-  const [range, setRange] = useState('12'), [full, setFull] = useState(false)
-  const inUsd = cashMonths(results), cash = cashMonths(view), scores = monthlyScores(results), newScores = v6Scores(results)
+  const [full, setFull] = useState(false)
+  const inUsd = cashMonths(results), cash = cashMonths(view), period = usePeriod(cash.map(m => m.month)), spending = usePeriod(cash.map(m => m.month)), scores = monthlyScores(results), newScores = v6Scores(results)
   const header = <AnalysisHeader title="Skor" subtitle="Maaş, gider ve yatırım birlikte nasıl gidiyor" />
   if (!cash.length) return <>{header}<Card><Empty title="Skor için maaş ve gider gerekiyor">Ay kapanışında maaş ve gideri yazınca burası dolar.</Empty></Card></>
   const total = cash.map((_, i) => cash.slice(0, i + 1).reduce((s, m) => s + m.cash, 0))
   const score = scores.at(-1)!, v6 = newScores.at(-1), last = cash.at(-1)!
-  const years = [...new Set(cash.map(m => m.month.slice(0, 4)))].reverse()
-  const shown = range === '12' ? cash.slice(-12) : range === 'all' ? cash : cash.filter(m => m.month.startsWith(range))
+  const shown = cash.filter(m => period.shows(m.month)), spent = cash.filter(m => spending.shows(m.month))
   // Oranlar her iki para biriminde aynı kalsın diye dolardan, tutarlar seçilen para biriminden gelir.
   const chosen = shown.length ? shown : cash, months = new Set(chosen.map(m => m.month))
   const summary = cashSummary(inUsd.filter(m => months.has(m.month)), results)!, sums = cashSummary(chosen, view)!
@@ -62,8 +62,7 @@ export default function ScoreScreen() {
     <ScoreMap list={map} cash={cash} />
     <MeasureMap list={map} />
     <AxesCard scores={newScores} />
-    <Card title="Hedeflerin neresindesin?" action={<select className="select" style={{ width: 'auto' }} aria-label="Dönem" value={range} onChange={e => setRange(e.target.value)}>
-      <option value="12">Son {Math.min(12, cash.length)} ay</option>{years.map(y => <option key={y}>{y}</option>)}<option value="all">Hepsi</option></select>}>
+    <Card title="Hedeflerin neresindesin?">{period.picker && <div className="controls spaced">{period.picker}</div>}
       <div className="table-wrap"><table className="table"><thead><tr><th>Ölçü ve hedefi</th><th className="n">Sen</th></tr></thead>
         <tbody>{GOALS.map(g => { const v = g.value(summary); return <tr key={g.label}><td><strong>{g.label}</strong><small>Hedef {g.target}. {g.hint}</small></td>
           <td className="n">{v === null ? '–' : <><strong>{share(v, g.digits ?? 1)}</strong><br /><span className={'badge ' + (g.ok(v) ? 'badge-success' : 'badge-warning')}>{g.ok(v) ? 'Tamam' : 'Hedefin dışında'}</span></>}</td></tr> })}</tbody></table></div>
@@ -73,10 +72,10 @@ export default function ScoreScreen() {
       <Stat label="Dönemin maaşı">{show(sums.salary)}</Stat><Stat label="Dönemin gideri">{show(sums.expenses)}</Stat>
       <Stat label="Artan ve yatırımdan gelen" hint="Maaştan artan + yatırım getirisi"><Money value={sums.cash} signed /></Stat>
     </div>
-    <Card title="Gider ve maaşın %42’si"><TimeChart kind="line" label="Aylık gider" name="Gider" format={compact}
-      others={[{ name: 'Maaşın %42’si', values: cash.map(m => m.salary * TARGETS.expenseShare) }, { name: 'Giderin 6 ay ortalaması', values: cash.map(m => m.average) }]}
-      points={cash.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
-      <p className="field-hint">{cash.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {cash.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
+    <Card title="Gider ve maaşın %42’si">{spending.picker && <div className="controls spaced">{spending.picker}</div>}<TimeChart kind="line" label="Aylık gider" name="Gider" format={compact}
+      others={[{ name: 'Maaşın %42’si', values: spent.map(m => m.salary * TARGETS.expenseShare) }, { name: 'Giderin 6 ay ortalaması', values: spent.map(m => m.average) }]}
+      points={spent.map(m => ({ label: shortMonth(m.month), value: m.expenses, tip: <><strong>{show(m.expenses)}</strong>Sınır {show(m.salary * TARGETS.expenseShare)}<br />{monthName(m.month)}</> }))} />
+      <p className="field-hint">{spent.filter(m => m.expenses <= m.salary * TARGETS.expenseShare).length} ay sınırın altında, {spent.filter(m => m.expenses > m.salary * TARGETS.expenseShare).length} ay üstünde.</p></Card>
     {trend.length > 1 && <Card title="Gider artışı ve skor">
       <TimeChart kind="bars" label="Giderin aylık artışı, 3 ay ortalaması" format={v => share(v / 100, 0)} height={160} neutral
         points={trend.map(t => ({ label: shortMonth(t.month), value: t.value * 100, tip: <><strong>{share(t.value, 1)}</strong>Skor {plain(byMonth.get(t.month)?.score ?? 0, 1)}<br />{monthName(t.month)}</> }))} />

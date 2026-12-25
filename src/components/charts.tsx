@@ -4,7 +4,8 @@ import { ticks, toneColor, useWidth } from './scale'
 /** `value` yalnız sondaki noktalarda boş olabilir: gerçek veri orada bitmiş, karşılaştırma çizgisi sürüyordur. */
 export interface Point { label: string; value: number | null; tip: ReactNode }
 
-export interface Line { name: string; values: Array<number | null> }
+/** `color` yalnız kendi rengi olan şeye verilir (altın sarısı); çizgi biçimi yine ayırır. */
+export interface Line { name: string; values: Array<number | null>; color?: string }
 /** İki çizgi arası, örneğin olası sonuçların %90'ı. */
 export interface Band { name: string; low: number[]; high: number[] }
 export interface Mark { index: number; label: string }
@@ -69,7 +70,7 @@ export function TimeChart({ points, kind, label, format, height = 220, range, ot
             return <g key={m.label}><line x1={x(m.index)} x2={x(m.index)} y1={top} y2={height - bottom} stroke="var(--c-text-3)" strokeDasharray="2 3" />
               <text x={x(m.index) + (end ? -5 : 5)} y={top + 9 + low * 14} textAnchor={end ? 'end' : 'start'}>{m.label}</text></g> })}
           {point && <line x1={x(active!)} x2={x(active!)} y1={top} y2={height - bottom} stroke="var(--c-border-strong)" />}
-          {drawn.map(o => <path key={o.name} d={line(o.values)} fill="none" stroke="var(--c-text-2)" strokeWidth={1.75} strokeDasharray={o.dash} strokeLinecap="round" />)}
+          {drawn.map(o => <path key={o.name} d={line(o.values)} fill="none" stroke={o.color ?? 'var(--c-text-2)'} strokeWidth={o.color ? 2.25 : 1.75} strokeDasharray={o.dash} strokeLinecap="round" />)}
           <path d={path} fill="none" stroke="var(--c-info)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {known >= 0 && <circle cx={x(Math.min(active ?? known, known))} cy={y(points[Math.min(active ?? known, known)]!.value ?? 0)} r={4.5} fill="var(--c-info)" stroke="var(--c-surface)" strokeWidth={2} />}
         </> : <>{points.map((p, i) => {
@@ -82,14 +83,14 @@ export function TimeChart({ points, kind, label, format, height = 220, range, ot
       {point && <div className="chart-tip" aria-live="polite" style={x(active!) > width / 2 ? { right: width - x(active!) + 12 } : { left: x(active!) + 12 }}>{point.tip}</div>}
       {others.length + bands.length > 0 && <div className="legend">
         {name && <span><Swatch />{name}</span>}
-        {others.map((o, i) => <button key={o.name} type="button" aria-pressed={!off.includes(o.name)} title={off.includes(o.name) ? 'Göster' : 'Gizle'} onClick={() => setOff(l => l.includes(o.name) ? l.filter(n => n !== o.name) : [...l, o.name])}><Swatch dash={DASHES[i]} other />{o.name}</button>)}
+        {others.map((o, i) => <button key={o.name} type="button" aria-pressed={!off.includes(o.name)} title={off.includes(o.name) ? 'Göster' : 'Gizle'} onClick={() => setOff(l => l.includes(o.name) ? l.filter(n => n !== o.name) : [...l, o.name])}><Swatch dash={DASHES[i]} color={o.color ?? 'var(--c-text-2)'} />{o.name}</button>)}
         {bands.map((b, k) => <span key={b.name}><svg width={18} height={12} aria-hidden><rect width={18} height={12} rx={3} fill="var(--c-info)" opacity={k ? 0.34 : 0.14} /></svg>{b.name}</span>)}</div>}
     </div>
   )
 }
 
-const Swatch = ({ dash, other }: { dash?: string; other?: boolean }) =>
-  <svg width={26} height={8} aria-hidden><line x1={1} x2={25} y1={4} y2={4} stroke={other ? 'var(--c-text-2)' : 'var(--c-info)'} strokeWidth={2} strokeDasharray={dash} strokeLinecap="round" /></svg>
+const Swatch = ({ dash, color = 'var(--c-info)' }: { dash?: string; color?: string }) =>
+  <svg width={26} height={8} aria-hidden><line x1={1} x2={25} y1={4} y2={4} stroke={color} strokeWidth={2} strokeDasharray={dash} strokeLinecap="round" /></svg>
 
 /** Sonucu renk tonuyla da gösteren tablo. `tone` −1 kötü, 1 iyi; sayı her zaman yazar. */
 export function Matrix({ label, corner, columns, rows }: {

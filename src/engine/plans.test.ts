@@ -4,7 +4,7 @@ import { expenseMonths, expensesBy, purchases, readExpenseCsv, tidyHolders } fro
 import { balanceAfter, payment } from './finance'
 import { goalProgress } from './goal'
 import { housePlan } from './house'
-import { loanResult } from './loans'
+import { lifetimeCost, loanResult, projectedRate } from './loans'
 import { classResults, computeMonths, shiftMonth } from './months'
 import { versusMarket, yearPeriods } from './periods'
 import { retirementPlanSchema, type RiskPlan } from './plans'
@@ -174,4 +174,13 @@ it('büyük harfle yazılmış kart sahibi aynı kişidir', () => {
   const row = (holder: string | null) => ({ date: '', text: 'x', amount: 1, category: null, card: null, holder, installment: null, kind: 'spend' as const })
   const [m] = tidyHolders([{ month: '2025-03', rows: [row('ÖRNEK  İSİM'), row('Örnek İsim'), row(null)], updatedAt: 1 }])
   expect(m!.rows.map(r => r.holder)).toEqual(['Örnek İsim', 'Örnek İsim', null])
+})
+
+it('ileri tarihli kredide borç yoktur; kur yılda dörtte bir artar sayılır', () => {
+  const cpi = () => null, loan = { id: 'k', name: 'Uydurma', month: '2030-01', principal: 1200, monthlyRate: 0, months: 12, usdTry: null, updatedAt: 1 }
+  const r = loanResult(loan, '2029-01', { rates: {}, usdTry: 40, usCpi: cpi, trCpi: cpi })
+  expect([r.drawn, r.balance, r.paidCount]).toEqual([false, 0, 0])
+  expect(projectedRate(40, '2029-01', '2030-01')).toBeCloseTo(50)
+  expect(lifetimeCost(loan, () => 1)).toEqual({ received: 1200, paid: 1200, left: 0, gain: 0 })
+  expect(lifetimeCost(loan, m => projectedRate(40, '2029-01', m))!.gain).toBeGreaterThan(0)
 })

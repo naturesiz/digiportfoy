@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { monthName, useData, useShow } from '../app/data'
 import { TimeChart } from '../components/charts'
 import { AnalysisHeader, PlanDialog, type Spec } from '../components/PlanForm'
-import { Card, Empty, Field, Fold, Notice, NumberInput, Stat } from '../components/ui'
+import { Card, Empty, Field, FoldCard, Notice, NumberInput, Stat } from '../components/ui'
 import { savePlan } from '../db/repo'
 import { histogram, quantile, shareAtLeast } from '../engine/monteCarlo'
 import { compact, parseInput, plain } from '../engine/numbers'
@@ -51,9 +51,9 @@ export default function SimulationScreen() {
     <LifePlan life={life} sim={sim} page="simulasyon" onEdit={() => setEditing(true)} extra={lines} note={active ? 'Denediğin sayılarla. ' : ''} />
     <div className="controls"><button className="btn btn-sm btn-secondary" onClick={() => setSample(s => (s ?? -1) + 1)}>{example ? 'Başka bir örnek yol' : 'Örnek bir yol göster'}</button>{example && <button className="btn btn-sm btn-ghost" onClick={() => setSample(null)}>Örneği kaldır</button>}</div>
     {sim ? <Details life={sim.life} sim={sim} volatility={volatility} paths={own.paths} /> : <Card><p className="muted">Olası yollar deneniyor…</p></Card>}
-    <Fold title="Başka sayılarla dene" answer={active ? 'Şu an denediğin sayılar geçerli' : 'Getiriyi, oynaklığı ve katkıyı planını bozmadan değiştir'}><TrialForm key={unit} base={{ pace: life.pace, volatility: usual, contribution: life.base.r.contribution }} risk={expected === null ? null : (1 + expected) / (1 + life.inflation) - 1} onApply={setTrial} active={active} /></Fold>
+    <FoldCard title="Başka sayılarla dene" hint={active ? 'Şu an denediğin sayılar geçerli' : 'Getiriyi, oynaklığı ve katkıyı planını bozmadan değiştir'}><TrialForm key={unit} base={{ pace: life.pace, volatility: usual, contribution: life.base.r.contribution }} risk={expected === null ? null : (1 + expected) / (1 + life.inflation) - 1} onApply={setTrial} active={active} /></FoldCard>
     <PhasesCard />
-    <Fold title="Nasıl hesaplanıyor?" answer={`${plain(own.paths)} olası gelecek, yıllık oynaklık ${inText(volatility)}`}><div className="table-wrap"><table className="table"><tbody>{METHOD.map(([name, text]) => <tr key={name}><td><strong>{name}</strong><small>{text}</small></td></tr>)}</tbody></table></div></Fold>
+    <FoldCard title="Nasıl hesaplanıyor?" hint={`${plain(own.paths)} olası gelecek, yıllık oynaklık ${inText(volatility)}`}><div className="table-wrap"><table className="table"><tbody>{METHOD.map(([name, text]) => <tr key={name}><td><strong>{name}</strong><small>{text}</small></td></tr>)}</tbody></table></div></FoldCard>
     {editing && <PlanDialog title="Simülasyon varsayımları" specs={SPECS} initial={own} onClose={() => setEditing(false)} note={own.volatility === null ? `Şu an kullanılan oynaklık ${inText(usual)}. Getiriler emeklilik planından gelir.` : 'Getiriler emeklilik planından gelir.'}
       onSave={v => savePlan({ ...own, ...v as Pick<typeof own, 'volatility' | 'inflation' | 'paths' | 'seed'>, updatedAt: Date.now() })} />}
   </>
@@ -82,17 +82,17 @@ function Details({ life, sim: { now: sim, without }, volatility, paths }: { life
         <tbody>{levels.map(v => <tr key={v}><td><span className="amount">{money(v)}</span>{v === plan.monthlySpend && <small>Planın</small>}</td><td className="n">{pct(shareAtLeast(sim.spendable, v))}</td></tr>)}</tbody>
       </table></div><p className="field-hint">Bugünkü parayla. %90 olasılıkla yetsin istersen ayda en çok {money(quantile(sim.spendable, 0.1))}, %75 için {money(quantile(sim.spendable, 0.25))} harcayabilirsin.</p></Card>
     </div>}
-    <Fold title="Kontrol noktaları" answer="Yolda planın gerisinde kalıp kalmadığını buradan ölç"><div className="table-wrap"><table className="table"><thead><tr><th>Ne zaman</th><th className="n">Kötü %5</th><th className="n">Orta</th><th className="n">İyi %5</th></tr></thead>
+    <FoldCard title="Kontrol noktaları" hint="Yolda planın gerisinde kalıp kalmadığını buradan ölç"><div className="table-wrap"><table className="table"><thead><tr><th>Ne zaman</th><th className="n">Kötü %5</th><th className="n">Orta</th><th className="n">İyi %5</th></tr></thead>
       <tbody>{checks.map(({ m, i }) => <tr key={m}><td><strong>{m === 0 ? 'Bugün' : m === r.months ? 'Emeklilik' : m === end ? 'Planın sonu' : `${plain(m / 12, 1)} yıl sonra`}</strong><small>{monthName(lifeMonth(life, m))}, {age(m)} yaş</small></td><td className="n">{money(sim.p5[i]!, m)}</td><td className="n">{money(sim.p50[i]!, m)}</td><td className="n">{money(sim.p95[i]!, m)}</td></tr>)}</tbody></table></div>
-      <p className="field-hint">Ay sonundaki portföy gerçekten kötü çizginin altına düşerse planı gözden geçirme zamanıdır.</p></Fold>
-    {r.months >= 12 && <Fold title="Yolda neler yaşanabilir?" answer={`Emekliliğe kadar en derin düşüş ortalama ${pct(sim.drawdown.average)}`}><div className="table-wrap"><table className="table"><tbody>{([
+      <p className="field-hint">Ay sonundaki portföy gerçekten kötü çizginin altına düşerse planı gözden geçirme zamanıdır.</p></FoldCard>
+    {r.months >= 12 && <FoldCard title="Yolda neler yaşanabilir?" hint={`Emekliliğe kadar en derin düşüş ortalama ${pct(sim.drawdown.average)}`}><div className="table-wrap"><table className="table"><tbody>{([
       ['Yatırdığından azla emekli olmak', `Yatırdığın toplam ${money(sim.principal[retiredIndex]!, r.months)}${side ? ', evden çıkan düşülmüş' : ''}`, pct(sim.belowPrincipal)],
       ['En derin düşüş, ortalama', 'Emekliliğe kadar, katkılar sayılmadan', pct(sim.drawdown.average)],
       ['En derin düşüş, orta sonuç', 'Yolların yarısında daha az', pct(sim.drawdown.median)],
       ['En derin düşüş, en kötü yol', `${plain(paths)} yolun en kötüsü; daha kötüsü de olabilir. Oynaklık ${inText(volatility)}`, pct(sim.drawdown.worst)],
       ['Kayıpla kapanan yıl sayısı', `${plain(Math.floor(r.months / 12))} yılda, ortalama; enflasyon düşülünce eksi kalan yıllar`, plain(sim.badYears.average, 1)],
       ['En az bir kayıp yılı', 'Olasılık', pct(sim.badYears.any)], ['Beş ya da daha çok kayıp yılı', 'Olasılık', pct(sim.badYears.five)],
-    ]).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n">{value}</td></tr>)}</tbody></table></div></Fold>}
+    ]).map(([label, hint, value]) => <tr key={label}><td><strong>{label}</strong><small>{hint}</small></td><td className="n">{value}</td></tr>)}</tbody></table></div></FoldCard>}
   </>
 }
 

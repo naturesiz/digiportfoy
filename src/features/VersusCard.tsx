@@ -28,7 +28,7 @@ export function VersusCard() {
   const toggle = (name: string) => setOn(list => list.includes(name) ? list.filter(n => n !== name) : [...list, name].slice(-3))
   return <Card title="Piyasa ve enflasyonla karşılaştırma">
     <div className="controls spaced" role="group" aria-label="Karşılaştırılanlar">{all.map(s => <button key={s.name} type="button" className="chip" aria-pressed={on.includes(s.name)} onClick={() => toggle(s.name)}>{s.name}</button>)}</div>
-    <TimeChart kind="line" label="Portföy ve karşılaştırılanlar; başlangıç 100" name="Portföy" format={v => plain(v, 0)} others={chosen.map((s, i) => ({ name: s.name, values: versus.map(v => v.others[i]!) }))}
+    <TimeChart kind="line" label="Portföy ve karşılaştırılanlar; başlangıç 100" name="Portföy" format={v => plain(v, 0)} others={chosen.map((s, i) => ({ name: s.name, color: s.name === 'Altın' ? 'var(--c-cat-4)' : undefined, values: versus.map(v => v.others[i]!) }))}
       points={versus.map(v => ({ label: shortMonth(v.month), value: v.own, tip: <><strong>{plain(v.own, 1)}</strong>{chosen.map((s, i) => <span key={s.name}>{s.name} {v.others[i] == null ? '–' : plain(v.others[i], 1)}<br /></span>)}{monthName(v.month)}</> }))} />
     <p className="field-hint">Başlangıçta hepsi 100. Katkılar sayılmaz.{known && chosen.length > 0 && ` ${monthName(known.month)} sonunda 100 ${unit === 'TRY' ? 'lira' : 'dolar'} portföyünde ${plain(known.own, 0)}, ${chosen.map((s, i) => `${s.name}: ${plain(known.others[i]!, 0)}`).join(', ')}.`} En çok üç çizgi birlikte görünür. Altın ay ortalamasıdır; borsa endekslerinde temettü yoktur.</p>
   </Card>

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { amount, monthName, shortMonth, useData } from '../app/data'
 import { TimeChart } from '../components/charts'
 import { PieChart, StackChart } from '../components/diagrams'
+import { usePeriod } from '../components/period'
 import { Card, Money, Stat } from '../components/ui'
 import { BUDGET_KINDS, elapsed, planParts, slices, type BudgetKind, type BudgetLine } from '../engine/budget'
 import { usdTryRates } from '../engine/market'
-import { shiftMonth } from '../engine/months'
 import { compact, plain } from '../engine/numbers'
 import { KINDS, pct, yearMonths } from './budgetText'
 import { useBudget } from './useBudget'
@@ -21,8 +21,12 @@ export function BudgetSummary({ year, month }: { year: string; month: string | n
   const wanted = new Set(months), rates = months.flatMap(m => usdTryRates[m]?.average ?? [])
   const contribution = closings.filter(c => wanted.has(c.month)).reduce<number | null>((s, c) => (s ?? 0) + c.contribution - c.withdrawal, null)
   const active = months.filter(m => m <= now && m <= (last ?? now) && filled.includes(m)).length
-  const all = yearMonths(year).map(m => ({ month: m, v: view([m]) })), end = month ?? (last ?? year + '-12')
-  const trail = Array.from({ length: 24 }, (_, i) => shiftMonth(end, i - 23)).filter(m => m >= (filled[0] ?? end)).map(m => ({ month: m, v: view([m]) }))
+  const all = yearMonths(year).map(m => ({ month: m, v: view([m]) }))
+  const recorded = useMemo(() => filled.map(m => ({ month: m, v: view([m]) })).filter(t => t.v.actual.income + t.v.actual.expense > 0), [filled, view])
+  const flow = usePeriod(recorded.map(t => t.month)), kept = usePeriod(recorded.map(t => t.month))
+  const trail = recorded.filter(t => flow.shows(t.month)), left = recorded.filter(t => kept.shows(t.month))
+  // Kayıtlar yılın ortasında bitiyorsa, o güne kadarki plan ayrıca yazar.
+  const soFar = !month && last && last < year + '-12' ? view(months.filter(m => m <= last)) : null
   const toggle = (key: BudgetKind | 'plan') => setShown(old => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next })
   return <>
     <div className="grid grid-tiles">
@@ -37,7 +41,7 @@ export function BudgetSummary({ year, month }: { year: string; month: string | n
       {BUDGET_KINDS.map(kind => <Group key={kind} kind={kind} lines={v.lines.filter(l => l.item.kind === kind && (l.plan || l.actual)).toSorted((a, b) => b.actual - a.actual || b.plan - a.plan)} plan={v.plan[kind]} actual={v.actual[kind]} text={text}
         note={l => [month && linked(l.item, month) ? linked(l.item, month) === 'card' ? 'Kart ekstresinden' : 'Kredi sayfasından' : '', !month && active > 1 && l.actual ? `Ayda ortalama ${text(l.actual / active)}` : ''].filter(Boolean).join(', ')} />)}
     </table></div>
-      <p className="field-hint">Her türde büyükten küçüğe. Kalan, bütçeden harcanmamış; aşan, bütçenin üstüne çıkan tutardır.{v.notSpent !== null && ` Gelirin ${pct(v.notSpent)} kadarı harcanmadı.`}{contribution !== null && ` Aynı dönemde ay kapanışlarında portföye giren net katkı ${text(contribution)}.`}</p></Card>
+      <p className="field-hint">Her türde büyükten küçüğe. Kalan, bütçeden harcanmamış; aşan, bütçenin üstüne çıkan tutardır.{soFar && soFar.plan.income + soFar.plan.expense + soFar.plan.saving > 0 && ` Bütçe bütün yılındır, kayıtlar ${monthName(last!)} ayında bitiyor. O aya kadarki bütçe: gelir ${text(soFar.plan.income)}, gider ${text(soFar.plan.expense)}, birikim ${text(soFar.plan.saving)}.`}{v.notSpent !== null && ` Gelirin ${pct(v.notSpent)} kadarı harcanmadı.`}{contribution !== null && ` Aynı dönemde ay kapanışlarında portföye giren net katkı ${text(contribution)}.`}</p></Card>
 
     <div className="grid grid-3">{BUDGET_KINDS.map(kind => { const parts = slices(v.lines, kind)
       return <Card key={kind} title={PIES[kind]}>{parts.length ? <PieChart label={PIES[kind]} slices={parts} format={text} total={text(parts.reduce((s, p) => s + p.value, 0))} /> : <p className="muted">{title} için {KINDS[kind].toLocaleLowerCase('tr-TR')} kaydı yok.</p>}</Card> })}</div>
@@ -50,12 +54,12 @@ export function BudgetSummary({ year, month }: { year: string; month: string | n
             return { label: shortMonth(t.month), parts: [inside, shown.has('plan') ? rest : 0, over], tip: <><strong>{text(actual)}</strong>Bütçe {text(plan)}<br />{over > 0 ? `Aşan ${text(over)}` : `Kalan ${text(rest)}`}<br />{monthName(t.month)}</> } })} /></section>)}
     </Card>
 
-    {trail.length > 1 && <div className="grid grid-wide">
-      <Card title="Son iki yıl: gelir ve gider"><TimeChart kind="line" label="Aylık gider, plan ve gelir" name="Gider" format={compact}
+    {recorded.length > 1 && <div className="grid grid-wide">
+      <Card title="Gelir ve gider, ay ay">{flow.picker && <div className="controls spaced">{flow.picker}</div>}<TimeChart kind="line" label="Aylık gider, plan ve gelir" name="Gider" format={compact}
         points={trail.map(t => ({ label: shortMonth(t.month), value: t.v.actual.expense, tip: <><strong>Gider {text(t.v.actual.expense)}</strong>Plan {text(t.v.plan.expense)}<br />Gelir {text(t.v.actual.income)}<br />{monthName(t.month)}</> }))}
         others={[{ name: 'Planlanan gider', values: trail.map(t => t.v.plan.expense || null) }, { name: 'Gelir', values: trail.map(t => t.v.actual.income || null) }]} /></Card>
-      <Card title="Son iki yıl: harcanmayan gelir"><TimeChart kind="bars" label="Aylık gelir eksi gider" format={compact}
-        points={trail.map(t => { const kept = t.v.actual.income - t.v.actual.expense; return { label: shortMonth(t.month), value: kept, tip: <><strong>{text(kept)}</strong>Birikime ayrılan {text(t.v.actual.saving)}<br />{monthName(t.month)}</> } })} />
+      <Card title="Harcanmayan gelir, ay ay">{kept.picker && <div className="controls spaced">{kept.picker}</div>}<TimeChart kind="bars" label="Aylık gelir eksi gider" format={compact}
+        points={left.map(t => { const rest = t.v.actual.income - t.v.actual.expense; return { label: shortMonth(t.month), value: rest, tip: <><strong>{text(rest)}</strong>Birikime ayrılan {text(t.v.actual.saving)}<br />{monthName(t.month)}</> } })} />
         <p className="field-hint">Gelir eksi gider; birikime ayırdığın da içinde.</p></Card>
     </div>}
   </>

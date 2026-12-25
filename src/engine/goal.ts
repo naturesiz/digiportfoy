@@ -45,12 +45,13 @@ export function goalProgress(results: MonthResult[], plan: GoalPlan): GoalProgre
 }
 
 export interface GoalYear { year: string; months: number; rate: number; open: number; gain: number; saved: number; close: number }
-/** Bugünkü portföyden başlayarak yıl yıl plan. İlk satır bu yılın kalan aylarıdır. */
-export function goalYears(last: Pick<MonthResult, 'month' | 'close'>, plan: GoalPlan, count = 20): GoalYear[] {
+/** Bugünkü portföyden başlayarak yıl yıl plan. İlk satır bu yılın kalan aylarıdır. `until` son çalışma ayıdır: maaş ve birikim onunla biter, tablo da. */
+export function goalYears(last: Pick<MonthResult, 'month' | 'close'>, plan: GoalPlan, until: string | null = null, count = 20): GoalYear[] {
   const list: GoalYear[] = []
   let value = last.close, month = shiftMonth(last.month, 1)
-  while (list.length < count) {
-    const year = month.slice(0, 4), months = 13 - Number(month.slice(5)), rate = goalRate(plan, year), open = value
+  const stop = until && until >= month ? until : null
+  while (stop ? month <= stop : list.length < count) {
+    const year = month.slice(0, 4), months = (stop?.startsWith(year) ? Number(stop.slice(5)) : 12) + 1 - Number(month.slice(5)), rate = goalRate(plan, year), open = value
     for (let i = 0; i < months; i++) value = value * (1 + monthlyRate(rate)) + plan.monthlySaving
     const saved = plan.monthlySaving * months
     list.push({ year, months, rate, open, saved, gain: value - open - saved, close: value })

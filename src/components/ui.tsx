@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import { AlertTriangle, Eye, EyeOff, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Eye, EyeOff, X } from 'lucide-react'
 import { amount, signedAmount, useData } from '../app/data'
 import { togglePrivacy } from '../app/privacy'
 import { parseInput, percent } from '../engine/numbers'
@@ -25,11 +25,11 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   )
 }
 
-/** Kapalı duran bölüm: başlığın altında tek satırlık cevabı, açılınca ayrıntısı. */
-export function Fold({ title, answer, children }: { title: string; answer?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return <details className="card fold" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary><span><h2 className="section-title">{title}</h2>{answer && <span className="subtle">{answer}</span>}</span></summary>{open && children}</details>
+/** Başlığına dokununca açılan kart; sayfa her geldiğinde kapalıdır. */
+export function FoldCard({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  // İçerik ilk açılışta çizilir; kapalı duran grafikler sayfayı ağırlaştırmaz.
+  const [seen, setSeen] = useState(false)
+  return <details className="card fold" onToggle={e => { if (e.currentTarget.open) setSeen(true) }}><summary><span className="grow"><h2 className="section-title">{title}</h2>{hint && <span className="subtle small">{hint}</span>}</span><ChevronDown size={18} aria-hidden /></summary><div className="fold-body">{seen && children}</div></details>
 }
 
 export function Notice({ kind = '', children }: { kind?: '' | 'error' | 'info'; children: ReactNode }) {
@@ -71,9 +71,10 @@ export function PrivacyToggle({ label }: { label?: boolean }) {
   return <button type="button" className={label ? 'nav-item' : 'icon-btn'} aria-label={text} title={text} onClick={togglePrivacy}><Icon />{label && ` ${text}`}</button>
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
+/** `onClear` verilirse başlığın yanında alanı boşaltan düğme çıkar; iPad’de ay alanı başka türlü silinemiyor. */
+export function Field({ label, hint, onClear, children }: { label: string; hint?: ReactNode; onClear?: () => void; children: (id: string) => ReactNode }) {
   const id = useId()
-  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label>{children(id)}{hint && <span className="field-hint">{hint}</span>}</div>
+  return <div className="field"><span className="field-top"><label className="field-label" htmlFor={id}>{label}</label>{onClear && <button type="button" className="link-btn small" aria-label={`${label}: boşalt`} onClick={onClear}>Boşalt</button>}</span>{children(id)}{hint && <span className="field-hint">{hint}</span>}</div>
 }
 
 type NumberProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (v: string) => void; signed?: boolean }

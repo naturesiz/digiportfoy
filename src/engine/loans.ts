@@ -6,7 +6,21 @@ import type { Loan } from './plans'
 
 export interface Instalment { n: number; month: string; interest: number; principal: number; balance: number; paid: boolean }
 export interface LoanCost { received: number; paid: number; left: number; /** Alınan − ödenen − kalan borç; artı ise kredi kazandırmış. */ gain: number }
+/** Gelecek ayların kuru bilinmez; dolar yılda bu kadar artar sayılır. */
+export const DOLLAR_RISE = 0.25
+export const projectedRate = (usdTry: number, now: string, month: string) => usdTry * (1 + DOLLAR_RISE) ** (Math.max(0, monthsBetween(now, month)) / 12)
+
+/** Kredinin bütün ömrü: alınan ve ödenecek toplam, her tutar kendi ayının kuruyla. `rate` hep 1 ise TL. */
+export function lifetimeCost(loan: Loan, rate: (month: string) => number | null): LoanCost | null {
+  const amount = payment(loan.principal, loan.monthlyRate, loan.months), first = rate(loan.month)
+  let paid = 0
+  for (let n = 1; n <= loan.months; n++) { const r = rate(shiftMonth(loan.month, n)); if (!r) return null; paid += amount / r }
+  return first ? { received: loan.principal / first, paid, left: 0, gain: loan.principal / first - paid } : null
+}
+
 export interface LoanResult {
+  /** Kredi çekildi mi; ileri tarihli kredide daha borç yoktur. */
+  drawn: boolean
   payment: number; totalInterest: number
   rows: Instalment[]
   paidCount: number; paidTl: number; /** Erken kapatırken bir kerede ödenen borç ve kapatıldığı ay. */ payoff: number; closed: string | null; paidInterest: number; balance: number; endMonth: string
@@ -41,7 +55,7 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
     rows.push({ n, month: shiftMonth(loan.month, n), interest, principal, balance, paid: n <= paidCount })
   }
   const paid = rows.slice(0, paidCount), due = paid.at(-1)?.balance ?? loan.principal
-  const payoff = closed ? due : 0, left = due - payoff
+  const drawn = loan.month <= currentMonth, payoff = closed ? due : 0, left = drawn ? due - payoff : 0
   const usdTry = loan.usdTry ?? market.rates[loan.month]?.average ?? (loan.month === currentMonth ? market.usdTry : null)
   // Bitmemiş ayın ortalaması yoktur; o ay için eldeki son kur kullanılır.
   const lastRate = Object.keys(market.rates).sort().at(-1) ?? ''
@@ -63,7 +77,7 @@ export function loanResult(loan: Loan, currentMonth: string, market: LoanMarket)
   const lira = (month: string) => { const c = tr(month); return c && today ? today / c : null }
   const grams = (month: string, own: number | null) => { const price = market.goldUsd?.(month); return price && own ? 1 / price / own : null }
   return {
-    payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount + payoff, payoff, closed,
+    drawn, payment: amount, totalInterest: amount * loan.months - loan.principal, rows, paidCount, paidTl: amount * paidCount + payoff, payoff, closed,
     paidInterest: paid.reduce((s, r) => s + r.interest, 0), balance: left, endMonth: closed ?? shiftMonth(loan.month, loan.months), usdTry,
     usd: cost(usdTry && 1 / usdTry, m => { const r = rate(m); return r && 1 / r }, market.usdTry && 1 / market.usdTry),
     realUsd: cost(usdTry && 1 / usdTry, real, market.usdTry && us(currentMonth) && start ? start / us(currentMonth)! / market.usdTry : null),

@@ -43,7 +43,7 @@ export function RiskReturnCard({ plan, model }: { plan: RiskPlan; model: RiskMod
       ...held.map(c => ({ x: c.risk * 100, y: c.expected * 100, name: c.name, tip: <><strong>{c.name}</strong>Risk {share(c.risk)}<br />Beklenen {share(c.expected)}<br />Portföyde {share(c.weight)}</> })),
       { x: model.risk * 100, y: model.expected * 100, name: 'Portföyün', strong: true, tip: <><strong>Portföyün</strong>Risk {share(model.risk)}<br />Beklenen {share(model.expected)}</> },
     ]} />
-    <p className="field-hint">Sola ve yukarı gitmek iyidir. Koyu nokta portföyün tamamı; sınıflar birlikte hareket etmediği için riski, tek tek sınıfların ortalamasından düşüktür. TL varlıkların riski TL cinsindendir, kur riski yalnız portföyün tamamına eklenir.</p>
+    <p className="field-hint">Sola ve yukarı gitmek iyidir. Büyük nokta portföyün tamamı; sınıflar birlikte hareket etmediği için riski, tek tek sınıfların ortalamasından düşüktür. TL varlıkların riski TL cinsindendir, kur riski yalnız portföyün tamamına eklenir.</p>
   </Card>
 }
 
