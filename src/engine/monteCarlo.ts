@@ -10,11 +10,15 @@ export interface SimulationInput {
   months: number; retireAt: number
   /** `i`. ayda (1'den başlar) portföye eklenen. Emeklilikte kullanılmaz. */
   contribution: (i: number) => number
+  /** Bütün aylarda katkı ve harcama dışında giren ya da çıkan para, örneğin evin peşinatı. */
+  extra?: (i: number) => number
   /** Emeklilikte aylık harcama ve `i`. ayda bağlanmış olan emekli maaşı. */
   spend: number; pension: (i: number) => number
   /** Sonda kalması istenen tutar. */
   reserve: number
   annual: number; volatility: number
+  /** Emeklilikteki yıllık getiri; verilmezse aynıdır. */
+  annualAfter?: number
   paths: number; seed: number
   /** Verilirse her yıl kaç yolun bu tutara ulaştığı sayılır. */
   target?: number
@@ -23,7 +27,7 @@ export interface Simulation {
   /** Aşağıdaki dizilerin ayları: her yıl, emeklilik ayı ve son ay. */
   at: number[]
   p5: number[]; p25: number[]; p50: number[]; p75: number[]; p95: number[]
-  /** Başlangıç ve katkıların toplamı; emeklilikte artmaz. */
+  /** Başlangıç ve katkıların toplamı, evden çıkan düşülmüş; emeklilikte artmaz. */
   principal: number[]
   /** O ayda parası bitmemiş yolların payı. */
   alive: number[]
@@ -66,12 +70,13 @@ const SAMPLES = 40
 export function simulate(input: SimulationInput): Simulation {
   const { start, months, retireAt, spend, reserve, volatility, seed } = input
   const paths = Math.max(1, Math.round(input.paths))
-  const drift = monthlyLog(input.annual) - volatility ** 2 / 24, sigma = volatility / Math.sqrt(12)
+  const drift = monthlyLog(input.annual) - volatility ** 2 / 24, driftAfter = monthlyLog(input.annualAfter ?? input.annual) - volatility ** 2 / 24, sigma = volatility / Math.sqrt(12)
   const flow = new Float64Array(months + 1), pension = new Float64Array(months + 1), principalAt = new Float64Array(months + 1)
-  principalAt[0] = start
+  principalAt[0] = Math.max(0, start)
   for (let i = 1; i <= months; i++) {
-    if (i <= retireAt) { flow[i] = input.contribution(i); principalAt[i] = principalAt[i - 1]! + flow[i]! }
-    else { pension[i] = input.pension(i); flow[i] = -Math.max(0, spend - pension[i]!); principalAt[i] = principalAt[i - 1]! }
+    const extra = input.extra?.(i) ?? 0
+    if (i <= retireAt) { flow[i] = input.contribution(i) + extra; principalAt[i] = Math.max(0, principalAt[i - 1]! + flow[i]!) }
+    else { const own = input.pension(i); pension[i] = own + extra; flow[i] = extra - Math.max(0, spend - own); principalAt[i] = principalAt[i - 1]! }
   }
   const at: number[] = []
   for (let i = 0; i <= months; i++) if (i % 12 === 0 || i === retireAt || i === months) at.push(i)
@@ -86,10 +91,10 @@ export function simulate(input: SimulationInput): Simulation {
   let spare = 0, has = false
   for (let p = 0; p < paths; p++) {
     const keep = p < SAMPLES ? [] as number[] : null
-    let value = start, index = 1, peak = 1, drop = 0, yearStart = 1, losses = 0
+    let value = Math.max(0, start), index = 1, peak = 1, drop = 0, yearStart = 1, losses = 0
     // Harcamasız büyüyen para ve ayda 1 dolar harcamanın bugüne kadarki bedeli: oranları en yüksek harcamayı verir.
-    let free = 0, cost = 0, limit = Infinity, dead = false
-    values[0]![p] = value; alive[0]!++; keep?.push(value)
+    let free = 0, cost = 0, limit = Infinity, dead = start < 0
+    values[0]![p] = value; if (!dead) alive[0]!++; keep?.push(value)
     if (retireAt === 0) { retired[p] = value; free = value }
     for (let i = 1; i <= months; i++) {
       let z = spare
@@ -98,14 +103,15 @@ export function simulate(input: SimulationInput): Simulation {
         const radius = Math.sqrt(-2 * Math.log(Math.max(1e-12, next()))), angle = 2 * Math.PI * next()
         z = radius * Math.cos(angle); spare = radius * Math.sin(angle); has = true
       }
-      const growth = Math.exp(drift + sigma * z)
+      const growth = Math.exp((i <= retireAt ? drift : driftAfter) + sigma * z)
       if (!dead) value = value * growth + flow[i]!
-      if (value <= 0) { value = 0; if (i > retireAt) dead = true }
+      // Emeklilikten önce para yalnız ev yüzünden eksiye düşebilir; o yol da orada biter.
+      if (value <= 0) { if (value < 0 || i > retireAt) dead = true; value = 0 }
       if (i <= retireAt) {
         index *= growth
         if (index > peak) peak = index; else drop = Math.max(drop, 1 - index / peak)
         if (i % 12 === 0) { if (index < yearStart) losses++; yearStart = index }
-        if (i === retireAt) { retired[p] = value; free = value }
+        if (i === retireAt) { retired[p] = value; free = value; if (dead) limit = 0 }
       } else {
         free = free * growth + pension[i]!; cost = cost * growth + 1
         limit = Math.min(limit, (free - (i === months ? reserve : 0)) / cost)

@@ -6,14 +6,14 @@ import { FoldCard, Money } from '../components/ui'
 import { usCpi } from '../engine/cpi'
 import { expenseMonths, hasSpending } from '../engine/expenses'
 import { goalProgress } from '../engine/goal'
-import { housePlan } from '../engine/house'
 import { loanResult } from '../engine/loans'
 import { trCpi, usdTryRates, usdTryVolatility } from '../engine/market'
 import { plain } from '../engine/numbers'
-import { retirement } from '../engine/retirement'
 import { classWeights, liraWeights, riskModel, startRiskPlan } from '../engine/risk'
 import { monthlyScores } from '../engine/score'
 import { useBudget } from './useBudget'
+import { useHouse } from './useHouse'
+import { useLife } from './useLife'
 
 /** Her plan ekranının tek satırlık sonucu; yazılmamışsa oraya götürür. */
 export function PlansCard() {
@@ -21,9 +21,7 @@ export function PlansCard() {
   const { show } = useShow(), last = results.at(-1)!
   const month = today.slice(0, 7), at = <K extends 'goal' | 'retirement' | 'house' | 'risk'>(id: K) => plans.find((p): p is Extract<typeof plans[number], { id: K }> => p.id === id)
   const goalPlan = at('goal'), retire = at('retirement'), house = at('house')
-  const goal = goalPlan && goalProgress(results, goalPlan), ratio = retire && retirement(results, retire, usCpi, plans)?.cases[1].ratio
-  const salary = results.findLast(r => r.record.salary !== null)?.record.salary ?? null
-  const home = house && usdTry ? housePlan(house, { month: last.month, portfolio: last.close, usdTry, salary, until: retire?.retireAt ?? null }) : null
+  const goal = goalPlan && goalProgress(results, goalPlan), life = useLife({ fixed: true }), ratio = life?.now.r.cases[1].ratio, home = useHouse().result
   const debts = loans.map(l => loanResult(l, month, { rates: usdTryRates, usdTry, usCpi, trCpi })), debt = debts.reduce((s, r) => s + r.balance, 0)
   const spent = expenseMonths(expenses.filter(hasSpending), usdTryRates, results).at(-1), spentRate = spent && (usdTryRates[spent.month]?.average ?? usdTry)
   const score = monthlyScores(results).at(-1)
@@ -32,7 +30,7 @@ export function PlansCard() {
   const { filled, view } = useBudget(), budgetMonth = filled.findLast(m => m <= month && view([m]).actual.expense > 0) ?? filled.findLast(m => m <= month), budget = budgetMonth ? view([budgetMonth]) : null
   const rows: Array<[string, string, ReactNode, string]> = [
     ['Hedef', '', goal ? goal.lead === 0 ? 'Planda' : `${Math.abs(goal.lead)} ay ${goal.lead > 0 ? 'önde' : 'geride'}` : null, goal ? goal.missing > 0 ? `Yıl sonu hedefine ${show(goal.missing)} kaldı` : 'Yıl sonu hedefine ulaştın' : 'Yıllık getiri ve birikim hedefini yaz'],
-    ['Emeklilik', '/emeklilik', retire ? ratio == null ? 'Para gerekmiyor' : ratio >= 1 ? 'Para yetiyor' : `%${plain(Math.floor(ratio * 100), 0)} hazır` : null, retire ? `${monthName(retire.retireAt)}, ayda ${show(retire.monthlySpend)} için` : 'Ne zaman ve ayda ne kadarla emekli olmak istediğini yaz'],
+    ['Emeklilik', '/emeklilik', retire ? ratio == null ? 'Para gerekmiyor' : ratio >= 1 ? 'Para yetiyor' : `%${plain(Math.floor(ratio * 100), 0)} hazır` : null, retire ? `${monthName(retire.retireAt)}, ayda ${show(life?.now.plan.monthlySpend ?? retire.monthlySpend)} için${life?.side ? '; ev alarak' : ''}` : 'Ne zaman ve ayda ne kadarla emekli olmak istediğini yaz'],
     ['Ev', '/ev', house ? !home?.first ? 'Koşullar tutmuyor' : home.first.index === 0 ? 'Bugün alınabilir' : monthName(home.first.month) : null, house ? `${show(house.homeValue)} değerinde ev, peşinat ${show(house.downPayment)}` : 'Evin fiyatını, peşinatı ve krediyi yaz'],
     ['Kredi', '/kredi', loans.length ? debt > 0.5 ? <Money value={unit === 'TRY' ? debt : usdTry ? debt / usdTry : null} /> : 'Borç yok' : null, loans.length ? debt > 0.5 ? 'Kalan borç' : `${loans.length} kredi kapandı` : 'Kredinin tutarını, faizini ve vadesini ekle'],
     ['Bütçe', '/butce', budget ? budget.plan.expense > 0 ? `%${plain(budget.actual.expense / budget.plan.expense * 100, 0)} harcandı` : <Money value={budget.actual.expense} /> : null, budget ? `${monthName(budgetMonth!)}; gider ${amount(budget.actual.expense, unit)}, plan ${amount(budget.plan.expense, unit)}` : 'Aylık planını yaz ya da Excel bütçe dosyanı aç'],

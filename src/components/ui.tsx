@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, ChevronDown, Eye, EyeOff, X } from 'lucide-react'
 import { amount, signedAmount, useData } from '../app/data'
 import { togglePrivacy } from '../app/privacy'
@@ -26,9 +26,12 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
 }
 
 /** Başlığına dokununca açılan kart; sayfa her geldiğinde kapalıdır. */
-export function FoldCard({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return <details className="card fold"><summary><span className="grow"><h2 className="section-title">{title}</h2>{hint && <span className="subtle small">{hint}</span>}</span><ChevronDown size={18} aria-hidden /></summary><div className="fold-body">{children}</div></details>
+export function FoldCard({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  // İçerik ilk açılışta çizilir; kapalı duran grafikler sayfayı ağırlaştırmaz.
+  const [seen, setSeen] = useState(false)
+  return <details className="card fold" onToggle={e => { if (e.currentTarget.open) setSeen(true) }}><summary><span className="grow"><h2 className="section-title">{title}</h2>{hint && <span className="subtle small">{hint}</span>}</span><ChevronDown size={18} aria-hidden /></summary><div className="fold-body">{seen && children}</div></details>
 }
+
 export function Notice({ kind = '', children }: { kind?: '' | 'error' | 'info'; children: ReactNode }) {
   return <div className={'notice ' + kind} role={kind === 'error' ? 'alert' : undefined}><AlertTriangle aria-hidden /><div className="grow">{children}</div></div>
 }
